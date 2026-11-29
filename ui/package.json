@@ -40,7 +40,7 @@
     "@react-hook/throttle": "2.2.0",
     "@tanstack/react-query": "5.105.3",
     "@uiw/react-color-circle": "2.10.4",
-    "@uiw/react-color-wheel": "2.10.3",
+    "@uiw/react-color-wheel": "2.10.4",
     "@visx/annotation": "4.0.0",
     "@visx/axis": "4.0.0",
     "@visx/brush": "4.0.0",
