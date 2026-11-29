@@ -105,7 +105,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "oxlint": "1.92.0",
-    "postcss": "8.5.32",
+    "postcss": "8.5.33",
     "prettier": "3.9.10",
     "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "4.3.5",
