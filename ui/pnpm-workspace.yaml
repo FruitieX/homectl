@@ -1,5 +1,5 @@
 overrides:
-  '@types/react': 19.3.0
+  '@types/react': 19.3.3
   '@types/react-dom': 19.3.0
   # patched releases for open advisories (monaco-editor -> dompurify, colorthief -> sharp)
   dompurify: 3.4.17
