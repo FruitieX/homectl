@@ -72,8 +72,8 @@ importers:
         specifier: 5.105.3
         version: 5.105.3(@types/react@19.3.3)(react@19.3.1)
       '@uiw/react-color-circle':
-        specifier: 2.10.3
-        version: 2.10.3(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 2.10.4
+        version: 2.10.4(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@uiw/react-color-wheel':
         specifier: 2.10.3
         version: 2.10.3(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1457,15 +1457,20 @@ packages:
     peerDependencies:
       '@babel/runtime': '>=7.19.0'
 
-  '@uiw/react-color-circle@2.10.3':
-    resolution: {integrity: sha512-aHO0Xf5AziEQ8PnckxIcGskPPx8Ql7BIaC7+Ngya34TDwDa/kUbEhwohn89TxNZ8ZZhG/uldTDIswMXK8Fe4zA==}
+  '@uiw/color-convert@2.10.4':
+    resolution: {integrity: sha512-di+OdhBkltN7Wk9aVUKUk562NA9HnbMcFkAfzQBx6tAhrtj2plMMSP3oTtPdcKN2xXRiDIdPZLDB5dB6kUvInw==}
+    peerDependencies:
+      '@babel/runtime': '>=7.19.0'
+
+  '@uiw/react-color-circle@2.10.4':
+    resolution: {integrity: sha512-0uoC7rK/hrLRwanDi54oyh0Ku/qfMpPLtBo4ew7sLfxIT7F/jkBy0aqyfwdquABczDV7DJ+m/FknD3xMWZpl/Q==}
     peerDependencies:
       '@babel/runtime': '>=7.19.0'
       react: '>=16.9.0'
       react-dom: '>=16.9.0'
 
-  '@uiw/react-color-swatch@2.10.3':
-    resolution: {integrity: sha512-7Q/h9RTeloFnrIo/k6U5g+D/abSIT62FiAQZLaEC34O2eOtu1LQReTXAgx39b1HSQ8piCgBYaQc7oM9WhRTPow==}
+  '@uiw/react-color-swatch@2.10.4':
+    resolution: {integrity: sha512-bwlH6isXCa1hkRFJnAKy/TbbfM0GYc9p4z41PVT9XLd0quwDGH1ZVcgn0FuxM3dN1CmmDuMwtgs3W4WZnwts4Q==}
     peerDependencies:
       '@babel/runtime': '>=7.19.0'
       react: '>=16.9.0'
@@ -3966,18 +3971,22 @@ snapshots:
     dependencies:
       '@babel/runtime': 8.0.10
 
-  '@uiw/react-color-circle@2.10.3(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@uiw/color-convert@2.10.4(@babel/runtime@8.0.10)':
     dependencies:
       '@babel/runtime': 8.0.10
-      '@uiw/color-convert': 2.10.3(@babel/runtime@8.0.10)
-      '@uiw/react-color-swatch': 2.10.3(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
+  '@uiw/react-color-circle@2.10.4(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@babel/runtime': 8.0.10
+      '@uiw/color-convert': 2.10.4(@babel/runtime@8.0.10)
+      '@uiw/react-color-swatch': 2.10.4(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@uiw/react-color-swatch@2.10.3(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@uiw/react-color-swatch@2.10.4(@babel/runtime@8.0.10)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@babel/runtime': 8.0.10
-      '@uiw/color-convert': 2.10.3(@babel/runtime@8.0.10)
+      '@uiw/color-convert': 2.10.4(@babel/runtime@8.0.10)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
