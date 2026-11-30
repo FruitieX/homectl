@@ -56,6 +56,8 @@ pub struct PendingWsUpdate {
     device_removals: BTreeSet<DeviceKey>,
     routine_status_upserts: HashMap<RoutineId, RoutineRuntimeStatus>,
     routine_status_removals: BTreeSet<RoutineId>,
+    /// Configuration sections whose revision changed.
+    config_sections: BTreeSet<&'static str>,
 }
 
 impl PendingWsUpdate {
@@ -94,6 +96,7 @@ impl PendingWsUpdate {
             .extend(other.routine_status_upserts);
         self.routine_status_removals
             .extend(other.routine_status_removals);
+        self.config_sections.extend(other.config_sections);
     }
 
     fn has_websocket_changes(&self) -> bool {
@@ -105,6 +108,7 @@ impl PendingWsUpdate {
             || self.changes.timers
             || self.changes.helper_statuses
             || self.changes.ui_state
+            || !self.config_sections.is_empty()
     }
 }
 
@@ -226,6 +230,22 @@ impl AppState {
             }
         }
 
+        let config_revisions = if changes.runtime_config {
+            let (revisions, changed) = crate::core::snapshot::bump_config_revisions(
+                &previous.config_revisions,
+                &previous.runtime_config,
+                &self.runtime_config,
+            );
+            update.config_sections.extend(changed);
+            if update.config_sections.is_empty() {
+                Arc::clone(&previous.config_revisions)
+            } else {
+                Arc::new(revisions)
+            }
+        } else {
+            Arc::clone(&previous.config_revisions)
+        };
+
         let snapshot = RuntimeSnapshot {
             device_health: if changes.device_health {
                 Arc::new(self.device_health.snapshot.clone())
@@ -269,6 +289,7 @@ impl AppState {
                 Arc::clone(&previous.ui_state)
             },
             warming_up: self.warming_up,
+            config_revisions,
         };
         // Collections other than devices travel whole, so drop them from the
         // broadcast when recomputing produced identical content. Device state
@@ -1588,6 +1609,7 @@ struct StateUpdateRef<'a> {
     timers: &'a [crate::types::timer_status::TimerRuntimeStatus],
     helper_statuses: &'a [crate::types::automation_value::HelperRuntimeStatus],
     ui_state: &'a HashMap<String, serde_json::Value>,
+    config_revisions: &'a crate::core::snapshot::ConfigRevisions,
 }
 
 #[derive(Serialize)]
@@ -1618,6 +1640,8 @@ struct StatePatchRef<'a> {
     helper_statuses: Option<&'a [crate::types::automation_value::HelperRuntimeStatus]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ui_state: Option<&'a HashMap<String, serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    config_revisions: Option<crate::core::snapshot::ConfigRevisions>,
 }
 
 #[derive(Serialize)]
@@ -1656,6 +1680,7 @@ pub async fn send_state_ws_from_snapshot(
         timers: snap.timers.as_slice(),
         helper_statuses: snap.helper_statuses.as_slice(),
         ui_state: snap.ui_state.as_ref(),
+        config_revisions: snap.config_revisions.as_ref(),
     });
 
     ws.send(user_id, &message).await;
@@ -1963,6 +1988,66 @@ mod websocket_timer_tests {
         assert!(value.pointer("/Patch/helper_statuses").is_none());
     }
 
+    // A changed configuration section gets a new revision; the full state
+    // carries every revision and the patch only the changed ones, so clients
+    // refetch just that section.
+    #[tokio::test]
+    async fn config_changes_bump_only_the_changed_section_revision() {
+        let (mut state, _events) = crate::core::event::tests::test_state();
+        let ws = WebSockets::default();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        ws.user_connected(1, tx).await;
+        let before = state.snapshot.load().config_revisions.clone();
+
+        state.runtime_config.dashboard_layouts.push(
+            crate::db::config_queries::DashboardLayoutRow {
+                id: 1,
+                name: "Infoscreen".into(),
+                is_default: true,
+            },
+        );
+        state.publish_snapshot(SnapshotChanges {
+            runtime_config: true,
+            ..SnapshotChanges::none()
+        });
+        let after = state.snapshot.load().config_revisions.clone();
+        assert_eq!(after["dashboard"], before["dashboard"] + 1);
+        assert_eq!(after["widget_settings"], before["widget_settings"]);
+
+        // Republishing an unchanged configuration bumps nothing.
+        state.publish_snapshot(SnapshotChanges {
+            runtime_config: true,
+            ..SnapshotChanges::none()
+        });
+        assert_eq!(state.snapshot.load().config_revisions, after);
+
+        send_state_ws_from_snapshot(&state.snapshot, &ws, Some(1)).await;
+        send_state_ws_patch_from_snapshot(
+            &state.snapshot,
+            &ws,
+            Some(1),
+            PendingWsUpdate {
+                config_sections: BTreeSet::from(["dashboard"]),
+                ..PendingWsUpdate::default()
+            },
+        )
+        .await;
+        let full: serde_json::Value =
+            serde_json::from_str(rx.recv().await.unwrap().to_str().unwrap()).unwrap();
+        assert_eq!(
+            full.pointer("/State/config_revisions")
+                .and_then(|revisions| revisions.as_object())
+                .map(|revisions| revisions.len()),
+            Some(crate::core::snapshot::CONFIG_SECTIONS.len())
+        );
+        let patch: serde_json::Value =
+            serde_json::from_str(rx.recv().await.unwrap().to_str().unwrap()).unwrap();
+        assert_eq!(
+            patch.pointer("/Patch/config_revisions"),
+            Some(&serde_json::json!({ "dashboard": after["dashboard"] }))
+        );
+    }
+
     // A patch that only carries other changes must not include timers.
     #[tokio::test]
     async fn unrelated_patches_omit_timers() {
@@ -2065,6 +2150,17 @@ pub async fn send_state_ws_patch_from_snapshot(
             .helper_statuses
             .then_some(snap.helper_statuses.as_slice()),
         ui_state: update.changes.ui_state.then_some(snap.ui_state.as_ref()),
+        config_revisions: (!update.config_sections.is_empty()).then(|| {
+            update
+                .config_sections
+                .iter()
+                .filter_map(|name| {
+                    snap.config_revisions
+                        .get(name)
+                        .map(|revision| (*name, *revision))
+                })
+                .collect()
+        }),
     });
 
     ws.send(user_id, &message).await;

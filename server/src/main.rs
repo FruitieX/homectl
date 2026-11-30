@@ -412,6 +412,7 @@ async fn run_event_loop(
         timers: Arc::new(Vec::new()),
         ui_state: Arc::new(ui.get_state().clone()),
         warming_up: true,
+        config_revisions: homectl_server::core::snapshot::initial_config_revisions(),
     });
 
     let mut state = AppState {

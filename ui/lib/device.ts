@@ -6,7 +6,7 @@ export const getDeviceKey = (device: Device): string => {
 };
 
 export const findDevice = (
-  state: StateUpdate,
+  state: Pick<StateUpdate, 'devices'>,
   deviceKey: string,
 ): Device | undefined => {
   const device = ((state?.devices as Record<string, Device>) ?? {})[deviceKey];

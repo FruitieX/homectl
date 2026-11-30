@@ -27,4 +27,9 @@ export type StateUpdate = {
    */
   helper_statuses: Array<HelperRuntimeStatus>;
   ui_state: { [key in string]: JsonValue };
+  /**
+   * Revision per configuration section; refetch a section's config queries
+   * when its revision changes.
+   */
+  config_revisions: Record<string, number>;
 };

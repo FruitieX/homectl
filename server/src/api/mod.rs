@@ -356,7 +356,8 @@ async fn serve_spa_index(full_path: FullPath, index_file: PathBuf) -> Result<Res
 }
 
 fn is_ui_document_path(path: &str) -> bool {
-    path == "/" || path == "/index.html" || path == "/manifest.json"
+    // The version file tells open clients that a new build was deployed.
+    path == "/" || path == "/index.html" || path == "/manifest.json" || path == "/version.json"
 }
 
 fn is_reserved_server_path(path: &str) -> bool {

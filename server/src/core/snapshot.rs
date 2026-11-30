@@ -10,8 +10,8 @@
 //! still exists and is the source of truth, but readers can bypass it by
 //! calling `snapshot.load()` on the `SnapshotHandle`.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use arc_swap::ArcSwap;
 
@@ -151,6 +151,131 @@ pub struct RuntimeSnapshot {
     pub timers: Arc<Vec<crate::types::timer_status::TimerRuntimeStatus>>,
     pub ui_state: Arc<HashMap<String, serde_json::Value>>,
     pub warming_up: bool,
+    /// Revision per configuration section, bumped whenever that section of
+    /// `runtime_config` changes. Clients refetch the matching config queries.
+    pub config_revisions: Arc<ConfigRevisions>,
+}
+
+/// Configuration sections clients can refetch independently, keyed by name.
+pub type ConfigRevisions = BTreeMap<&'static str, u64>;
+
+/// Name of every configuration section and whether it differs between two
+/// configurations.
+fn config_section_changes(
+    previous: &ConfigExport,
+    next: &ConfigExport,
+) -> [(&'static str, bool); 17] {
+    [
+        ("core", previous.core != next.core),
+        ("integrations", previous.integrations != next.integrations),
+        ("groups", previous.groups != next.groups),
+        ("scenes", previous.scenes != next.scenes),
+        ("routines", previous.routines != next.routines),
+        ("blocks", previous.blocks != next.blocks),
+        (
+            "scenario_suite",
+            previous.scenario_suite != next.scenario_suite,
+        ),
+        ("helpers", previous.helpers != next.helpers),
+        (
+            "helper_values",
+            previous.helper_values != next.helper_values,
+        ),
+        ("sources", previous.sources != next.sources),
+        (
+            "floorplans",
+            previous.floorplan != next.floorplan
+                || previous.floorplans != next.floorplans
+                || previous.group_positions != next.group_positions,
+        ),
+        (
+            "device_display_overrides",
+            previous.device_display_overrides != next.device_display_overrides,
+        ),
+        (
+            "device_color_calibrations",
+            previous.device_color_calibrations != next.device_color_calibrations,
+        ),
+        (
+            "color_calibration",
+            previous.color_calibration_profiles != next.color_calibration_profiles
+                || previous.color_calibration_assignments != next.color_calibration_assignments,
+        ),
+        (
+            "device_sensor_configs",
+            previous.device_sensor_configs != next.device_sensor_configs,
+        ),
+        (
+            "widget_settings",
+            previous.widget_settings != next.widget_settings,
+        ),
+        (
+            "dashboard",
+            previous.dashboard_layouts != next.dashboard_layouts
+                || previous.dashboard_widgets != next.dashboard_widgets,
+        ),
+    ]
+}
+
+/// Revisions start at the server's boot time so clients that reconnect after a
+/// restart see every section as changed and refetch it.
+fn boot_revision() -> u64 {
+    static BOOT: OnceLock<u64> = OnceLock::new();
+    *BOOT.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or_default()
+    })
+}
+
+/// Initial revisions: every section at the boot revision.
+pub fn initial_config_revisions() -> Arc<ConfigRevisions> {
+    Arc::new(
+        CONFIG_SECTIONS
+            .into_iter()
+            .map(|name| (name, boot_revision()))
+            .collect(),
+    )
+}
+
+/// Names of the configuration sections, in `config_section_changes` order.
+pub const CONFIG_SECTIONS: [&str; 17] = [
+    "core",
+    "integrations",
+    "groups",
+    "scenes",
+    "routines",
+    "blocks",
+    "scenario_suite",
+    "helpers",
+    "helper_values",
+    "sources",
+    "floorplans",
+    "device_display_overrides",
+    "device_color_calibrations",
+    "color_calibration",
+    "device_sensor_configs",
+    "widget_settings",
+    "dashboard",
+];
+
+/// Bump the revision of every section that differs and return the new
+/// revisions with the names of the changed sections.
+pub fn bump_config_revisions(
+    revisions: &ConfigRevisions,
+    previous: &ConfigExport,
+    next: &ConfigExport,
+) -> (ConfigRevisions, Vec<&'static str>) {
+    let mut bumped = revisions.clone();
+    let mut changed = Vec::new();
+    for (name, differs) in config_section_changes(previous, next) {
+        if differs {
+            *bumped.entry(name).or_insert_with(boot_revision) += 1;
+            changed.push(name);
+        }
+    }
+    (bumped, changed)
 }
 
 /// Shared handle for publishing and loading runtime snapshots.
@@ -158,4 +283,20 @@ pub type SnapshotHandle = Arc<ArcSwap<RuntimeSnapshot>>;
 
 pub fn new_snapshot_handle(initial: RuntimeSnapshot) -> SnapshotHandle {
     Arc::new(ArcSwap::from_pointee(initial))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_compared_section_is_named() {
+        let (state, _events) = crate::core::event::tests::test_state();
+        let config = &state.runtime_config;
+        let names: Vec<_> = config_section_changes(config, config)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, CONFIG_SECTIONS);
+    }
 }

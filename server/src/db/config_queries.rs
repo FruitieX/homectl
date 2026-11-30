@@ -35,7 +35,7 @@ use std::collections::{HashMap, HashSet};
 // Types for config entities
 // ============================================================================
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct IntegrationRow {
     pub id: String,
     pub plugin: String,
@@ -43,7 +43,7 @@ pub struct IntegrationRow {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GroupRow {
     pub id: String,
     pub name: String,
@@ -52,13 +52,13 @@ pub struct GroupRow {
     pub linked_groups: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GroupDeviceRow {
     pub integration_id: String,
     pub device_id: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SceneRow {
     pub id: String,
     pub name: String,
@@ -79,7 +79,7 @@ pub struct SceneRow {
 /// `definition_v2` is kept as raw JSON so unknown/newer fields survive
 /// save/export/import without being dropped. The compiler parses the raw body
 /// into the typed schema.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RoutineRow {
     pub id: String,
     pub name: String,
@@ -133,7 +133,7 @@ impl Default for RoutineRow {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FloorplanRow {
     pub image_data: Option<Vec<u8>>,
     pub image_mime_type: Option<String>,
@@ -152,7 +152,7 @@ pub struct FloorplanMetadataRow {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FloorplanExportRow {
     pub id: String,
     pub name: String,
@@ -172,7 +172,7 @@ pub struct DevicePositionRow {
     pub rotation: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GroupPositionRow {
     pub group_id: String,
     pub x: f32,
@@ -182,14 +182,14 @@ pub struct GroupPositionRow {
     pub z_index: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DashboardLayoutRow {
     pub id: i32,
     pub name: String,
     pub is_default: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DashboardWidgetRow {
     pub id: i32,
     pub layout_id: i32,
@@ -202,7 +202,7 @@ pub struct DashboardWidgetRow {
     pub sort_order: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WidgetSettingRow {
     pub key: String,
     #[serde(default)]
@@ -213,7 +213,7 @@ fn default_warmup_time_seconds() -> i32 {
     1
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CoreConfigRow {
     #[serde(default = "default_warmup_time_seconds")]
     pub warmup_time_seconds: i32,
@@ -239,13 +239,13 @@ impl Default for CoreConfigRow {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DeviceDisplayNameRow {
     pub device_key: String,
     pub display_name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DeviceSensorConfigRow {
     pub device_ref: String,
     pub interaction_kind: String,
@@ -258,7 +258,7 @@ pub struct DeviceSensorConfigRow {
 /// Session helper values are runtime-only and are never exported. Unknown
 /// fields are ignored and missing fields default so older exports import
 /// unchanged.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HelperValueExportRow {
     pub id: String,
     pub value: serde_json::Value,
@@ -280,7 +280,7 @@ pub struct TimerJobRow {
 }
 
 /// Full config export structure.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigExport {
     pub version: i32,
     pub core: CoreConfigRow,

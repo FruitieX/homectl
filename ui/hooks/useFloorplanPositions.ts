@@ -1,5 +1,6 @@
 import { useAppConfig } from '@/hooks/appConfig';
 import { useCallback, useEffect, useState } from 'react';
+import { onConfigChange } from '@/lib/liveUpdates';
 
 export interface GroupPosition {
   group_id: string;
@@ -36,6 +37,10 @@ export function useGroupPositions() {
   useEffect(() => {
     refetch();
   }, [refetch]);
+  useEffect(
+    () => onConfigChange(['floorplans'], () => void refetch()),
+    [refetch],
+  );
 
   const upsert = useCallback(
     async (pos: GroupPosition) => {

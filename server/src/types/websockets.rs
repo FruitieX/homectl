@@ -45,6 +45,11 @@ pub struct StateUpdate {
     /// polling the config API.
     pub helper_statuses: Vec<HelperRuntimeStatus>,
     pub ui_state: HashMap<String, serde_json::Value>,
+    /// Revision per configuration section; refetch a section's config queries
+    /// when its revision changes.
+    #[serde(default)]
+    #[ts(type = "Record<string, number>")]
+    pub config_revisions: std::collections::BTreeMap<String, u64>,
 }
 
 #[derive(TS, Deserialize, Serialize, Debug)]
@@ -81,6 +86,10 @@ pub struct StatePatch {
     pub helper_statuses: Option<Vec<HelperRuntimeStatus>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_state: Option<HashMap<String, serde_json::Value>>,
+    /// Revisions of the configuration sections that changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(type = "Record<string, number> | null")]
+    pub config_revisions: Option<std::collections::BTreeMap<String, u64>>,
 }
 
 #[derive(TS, Deserialize, Serialize, Debug)]

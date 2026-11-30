@@ -1,4 +1,9 @@
 import { mayAutomaticallyReload } from '@/lib/automaticReload';
+import {
+  announceConfigChange,
+  changedConfigSections,
+  type ConfigRevisions,
+} from '@/lib/liveUpdates';
 import { entityDraftStore } from '@/lib/entityDraft';
 import {
   disconnectDeviceCommands,
@@ -46,7 +51,10 @@ const timersStateAtom = atom<TimerRuntimeStatus[] | null>(null);
 const helperStatusesStateAtom = atom<HelperRuntimeStatus[] | null>(null);
 const websocketUiStateAtom = atom<UiState | null>(null);
 const websocketRevisionAtom = atom<number | null>(null);
-const websocketStateAtom = atom<StateUpdate | null>((get) => {
+/** Live state; configuration revisions are consumed by the socket handler. */
+export type WebsocketState = Omit<StateUpdate, 'config_revisions'>;
+
+const websocketStateAtom = atom<WebsocketState | null>((get) => {
   const revision = get(websocketRevisionAtom);
   const devices = get(devicesAtom);
   const scenes = get(scenesAtom);
@@ -125,6 +133,9 @@ export const useProvideWebsocketState = () => {
   const reconnectTimeout = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttempts = useRef(0);
   const revisionRef = useRef<number | null>(null);
+  // Survives reconnects so a full state after a reconnect still reveals the
+  // configuration that changed meanwhile.
+  const configRevisionsRef = useRef<ConfigRevisions | null>(null);
   // Foregrounding the app must be able to reach the live socket, which only
   // exists inside the effect below.
   const resumeRef = useRef<() => void>(() => {});
@@ -303,6 +314,12 @@ export const useProvideWebsocketState = () => {
           setTimers(msg.State.timers);
           setHelperStatuses(msg.State.helper_statuses);
           setUiState(msg.State.ui_state);
+          const changedSections = changedConfigSections(
+            configRevisionsRef.current,
+            msg.State.config_revisions,
+          );
+          configRevisionsRef.current = msg.State.config_revisions ?? null;
+          announceConfigChange(changedSections);
           setWebsocket(socket);
           setConnectionStatus('connected');
         } else if ('Patch' in msg) {
@@ -351,6 +368,17 @@ export const useProvideWebsocketState = () => {
           }
           if (patch.ui_state) {
             setUiState(patch.ui_state);
+          }
+          if (patch.config_revisions) {
+            const changedSections = changedConfigSections(
+              configRevisionsRef.current ?? {},
+              patch.config_revisions,
+            );
+            configRevisionsRef.current = {
+              ...configRevisionsRef.current,
+              ...patch.config_revisions,
+            };
+            announceConfigChange(changedSections);
           }
         }
       };
@@ -436,7 +464,7 @@ export const useProvideWebsocketState = () => {
   }, []);
 };
 
-export const useWebsocketState = (): StateUpdate | null => {
+export const useWebsocketState = (): WebsocketState | null => {
   const state = useAtomValue(websocketStateAtom);
   return state;
 };

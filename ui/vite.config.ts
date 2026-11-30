@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 type PackageManifest = { version?: string };
@@ -24,6 +24,23 @@ const buildInfo = {
   gitCommit: process.env.VITE_GIT_COMMIT || readGitCommit(),
   buildDate: process.env.VITE_BUILD_DATE || new Date().toISOString(),
 };
+// Identifies this build. Open clients compare it with /version.json and
+// reload themselves after a deploy.
+const buildId = buildInfo.gitCommit || buildInfo.buildDate;
+
+function versionFile(): Plugin {
+  return {
+    name: 'homectl-version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ buildId, ...buildInfo }),
+      });
+    },
+  };
+}
 
 // Where the dev server forwards /api, /health and /ws to. Point it at a
 // deployed backend to preview UI changes against real data; the browser then
@@ -56,12 +73,13 @@ const apiProxy = {
 };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionFile()],
   envPrefix: ['VITE_', 'API_ENDPOINT'],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(buildInfo.version),
     'import.meta.env.VITE_GIT_COMMIT': JSON.stringify(buildInfo.gitCommit),
     'import.meta.env.VITE_BUILD_DATE': JSON.stringify(buildInfo.buildDate),
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId),
     ...(proxyMode
       ? { 'import.meta.env.API_ENDPOINT': JSON.stringify('') }
       : {}),

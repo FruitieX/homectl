@@ -851,6 +851,7 @@ async fn build_runtime(
         timers: Arc::new(Vec::new()),
         ui_state: Arc::new(ui.get_state().clone()),
         warming_up: false,
+        config_revisions: crate::core::snapshot::initial_config_revisions(),
     });
     let mut state = AppState {
         device_health: Default::default(),

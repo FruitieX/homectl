@@ -45,7 +45,7 @@ impl Uv {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 #[ts(export)]
 pub struct ColorCalibrationPoint {
     pub reference: Uv,
@@ -107,7 +107,7 @@ pub fn validate_brightness_points(points: &[BrightnessCalibrationPoint]) -> Resu
     Ok(())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 #[ts(export)]
 pub struct DeviceColorCalibration {
     pub device_key: String,
@@ -147,7 +147,7 @@ pub fn validate_max_brightness(value: f32) -> Result<(), String> {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 #[ts(export)]
 pub struct ColorCalibrationProfile {
     pub id: String,
@@ -208,7 +208,7 @@ pub struct CalibrationEdit {
     pub delete_profile_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq)]
 #[ts(export)]
 pub struct ColorCalibrationAssignment {
     pub device_key: String,

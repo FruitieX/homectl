@@ -19,4 +19,8 @@ export type StatePatch = {
   timers: Array<TimerRuntimeStatus> | null;
   helper_statuses: Array<HelperRuntimeStatus> | null;
   ui_state: { [key in string]: JsonValue } | null;
+  /**
+   * Revisions of the configuration sections that changed.
+   */
+  config_revisions: Record<string, number> | null;
 };

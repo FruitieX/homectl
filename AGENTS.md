@@ -448,6 +448,16 @@ clients apply a patch only when it follows the last seen revision and send
 `{"Resync":{}}` when a gap means an update was missed. Full state is sent on
 connect and after explicit resyncs.
 
+Open pages stay current without a reload. `State` carries a revision per
+configuration section (`config_revisions`, bumped in `publish_snapshot` when
+that part of `runtime_config` changes) and `Patch` carries the changed ones;
+the client announces changed sections (`ui/lib/liveUpdates.ts`), refetches
+`['config']` queries and the dashboard's own fetches. Each build writes
+`version.json` (no-cache); `ui/hooks/useLiveUpdates.ts` compares it with the
+running build every 5 minutes, on visibility and after a websocket reconnect,
+and reloads once the page has been idle for a minute with no drafts, dialogs or
+DOM fullscreen (one automatic reload per build, otherwise a banner button).
+
 ## CI/CD
 
 Uses GitHub Actions with:

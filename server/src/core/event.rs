@@ -2830,6 +2830,7 @@ pub(crate) mod tests {
             timers: Arc::new(Default::default()),
             ui_state: Arc::new(Default::default()),
             warming_up: false,
+            config_revisions: crate::core::snapshot::initial_config_revisions(),
         });
         let state = AppState {
             device_health: Default::default(),

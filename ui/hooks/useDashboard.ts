@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onConfigChange } from '@/lib/liveUpdates';
 import { useAppConfig } from './appConfig';
 import type { DashboardWidgetScreens } from '@/lib/dashboard-layout';
 
@@ -478,28 +479,37 @@ export function useDashboardLayouts() {
 
   const baseUrl = `${apiEndpoint}/api/v1/config/dashboard/layouts`;
 
-  const fetchLayouts = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(baseUrl);
-      const result = await response.json();
-      if (result.success) {
-        setLayouts(
-          (result.data as DashboardLayoutRow[]).map(toDashboardLayout),
-        );
-      } else {
-        setError(result.error || 'Failed to fetch layouts');
+  const fetchLayouts = useCallback(
+    async (quiet = false) => {
+      try {
+        if (!quiet) setLoading(true);
+        const response = await fetch(baseUrl);
+        const result = await response.json();
+        if (result.success) {
+          setLayouts(
+            (result.data as DashboardLayoutRow[]).map(toDashboardLayout),
+          );
+        } else {
+          setError(result.error || 'Failed to fetch layouts');
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Unknown error');
+      } finally {
+        setLoading(false);
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [baseUrl]);
+    },
+    [baseUrl],
+  );
 
   useEffect(() => {
     fetchLayouts();
   }, [fetchLayouts]);
+
+  // Pick up layouts edited on another device without a reload.
+  useEffect(
+    () => onConfigChange(['dashboard'], () => void fetchLayouts(true)),
+    [fetchLayouts],
+  );
 
   const createLayout = useCallback(
     async (layout: Partial<DashboardLayout>) => {
@@ -596,11 +606,17 @@ export function useDashboardWidgets(layoutId: string | null) {
       'homectl:device-config-changed',
       handleDeviceConfigChanged,
     );
+    // Widgets edited on another device appear without a reload.
+    const stopConfigChanges = onConfigChange(
+      ['dashboard'],
+      handleDeviceConfigChanged,
+    );
     return () => {
       window.removeEventListener(
         'homectl:device-config-changed',
         handleDeviceConfigChanged,
       );
+      stopConfigChanges();
     };
   }, [fetchWidgets]);
 

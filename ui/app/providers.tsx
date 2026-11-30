@@ -16,6 +16,7 @@ import '@/styles/globals.css';
 import { HomectlBottomNavigation } from '@/ui/BottomNavigation';
 import { Navbar } from '@/ui/Navbar';
 import { useProvideAppConfig } from '@/hooks/appConfig';
+import { useLiveUpdates } from '@/hooks/useLiveUpdates';
 import { useApplyAppearance } from '@/hooks/preferences';
 import { useApplyTheme } from '@/hooks/theme';
 import { CommandPalette } from '@/ui/CommandPalette';
@@ -27,7 +28,7 @@ import { useVisualViewportCssVariable } from '@/hooks/useVisualViewportHeight';
 import { TooltipProvider } from '@/ui/primitives/tooltip';
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/ui/primitives/button';
-import { RefreshCw, ServerOff, WifiOff } from 'lucide-react';
+import { Download, RefreshCw, ServerOff, WifiOff } from 'lucide-react';
 
 const ColorPickerModal = lazy(() =>
   import('@/ui/ColorPickerModal').then(({ ColorPickerModal }) => ({
@@ -130,6 +131,7 @@ export const ProvideAppConfig = ({ children }: { children: ReactNode }) => {
 export const Layout = ({ children }: { children: ReactNode }) => {
   useProvideWebsocketState();
   const connectionStatus = useConnectionStatus();
+  const updateAvailable = useLiveUpdates();
   useApplyTheme();
   useApplyAppearance();
   useApplyBackdropBlurEffects();
@@ -171,6 +173,23 @@ export const Layout = ({ children }: { children: ReactNode }) => {
           >
             <WifiOff className="size-3.5" />
             Live controls are reconnecting. Displayed values may be out of date.
+          </div>
+        ) : null}
+        {updateAvailable ? (
+          <div
+            className="relative z-20 flex items-center justify-center gap-2 border-b border-primary/20 bg-primary/10 px-3 py-1 text-[0.7rem] font-semibold text-foreground"
+            role="status"
+          >
+            <Download className="size-3.5" />A new version of homectl is ready
+            and loads when the screen is idle.
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-[0.7rem]"
+              onClick={() => window.location.reload()}
+            >
+              Reload now
+            </Button>
           </div>
         ) : null}
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">

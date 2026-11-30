@@ -5805,6 +5805,7 @@ mod tests {
             timers: Default::default(),
             ui_state: Default::default(),
             warming_up: false,
+            config_revisions: crate::core::snapshot::initial_config_revisions(),
         };
 
         let catalog = build_catalog(&snapshot, None);
@@ -5919,6 +5920,7 @@ mod tests {
             timers: Default::default(),
             ui_state: Default::default(),
             warming_up: false,
+            config_revisions: crate::core::snapshot::initial_config_revisions(),
         }
     }
 
@@ -6217,6 +6219,7 @@ mod tests {
             timers: Default::default(),
             ui_state: Default::default(),
             warming_up: false,
+            config_revisions: crate::core::snapshot::initial_config_revisions(),
         }
     }
 
