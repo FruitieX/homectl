@@ -25,6 +25,12 @@ const MIN_RISE: f64 = 1.0;
 const MAX_LAG_MINUTES: u32 = 20;
 const SAMPLE_INTERVAL_MS: i64 = 60_000;
 const MAX_SAMPLES: usize = 6 * 60;
+/// A reading the sensor has not reported for this long is not trusted (a car
+/// parked elsewhere keeps its last value). BLE sensors can go quiet for a
+/// while, so the limit is generous.
+pub const MAX_READING_AGE_MS: i64 = 3 * 60 * 60 * 1000;
+/// Shortest warm-up worth switching the heater on for.
+pub const MIN_WARMUP_MINUTES: u32 = 10;
 
 fn parse_key(key: &str) -> Option<DeviceKey> {
     serde_json::from_value(serde_json::json!(key)).ok()
@@ -40,6 +46,25 @@ pub fn reading(snapshot: &RuntimeSnapshot, sensor_key: &str, reading: &str) -> O
         _ => None,
     }?;
     value.is_finite().then_some(value)
+}
+
+/// [`reading`], but only when the sensor reported within
+/// [`MAX_READING_AGE_MS`].
+pub fn fresh_reading(
+    snapshot: &RuntimeSnapshot,
+    sensor_key: &str,
+    name: &str,
+    now_ms: i64,
+) -> Option<f64> {
+    let reported = snapshot
+        .device_health
+        .devices
+        .get(sensor_key)?
+        .last_fresh_report_ms?;
+    if now_ms - reported > MAX_READING_AGE_MS {
+        return None;
+    }
+    reading(snapshot, sensor_key, name)
 }
 
 fn device_on(snapshot: &RuntimeSnapshot, device_key: &str) -> Option<bool> {
@@ -80,23 +105,26 @@ pub fn minutes_needed(current: f64, target: f64, rate: f64, lag: f64, max: u32) 
     if rise <= 0.0 {
         return 0;
     }
-    let minutes = (lag + rise / rate.max(0.01)).ceil();
-    (minutes as u32).min(max)
+    let minutes = (lag + rise / rate.max(0.01)).ceil() as u32;
+    minutes.max(MIN_WARMUP_MINUTES).min(max)
 }
 
 /// How long to warm up, from the live reading and the learned model. Without
-/// a reading, the timer's fixed warm-up applies.
+/// a recent reading, the timer's fixed warm-up applies.
 pub fn plan(
     snapshot: &RuntimeSnapshot,
     catalog: &UserTimers,
     action: &UserTimerAction,
     t: &ReadyByTemperature,
     fallback_minutes: u32,
+    now_ms: i64,
 ) -> Plan {
-    let Some(current) = reading(snapshot, &t.sensor_key, &t.reading) else {
+    let Some(current) = fresh_reading(snapshot, &t.sensor_key, &t.reading, now_ms) else {
         return Plan {
             minutes: fallback_minutes.min(t.max_warmup_minutes),
-            note: format!("No temperature reading; warming up for {fallback_minutes} min"),
+            note: format!(
+                "No temperature reading in the last 3 hours; warming up for {fallback_minutes} min"
+            ),
         };
     };
     let (rate, lag, learned) = heater_key(action)
@@ -228,7 +256,7 @@ impl RunTracker {
         for pair in pairs {
             let (device, sensor, name) = &pair;
             let on = device_on(snapshot, device);
-            let value = reading(snapshot, sensor, name);
+            let value = fresh_reading(snapshot, sensor, name, now_ms);
             match (on, self.runs.get_mut(&pair)) {
                 (Some(true), None) => {
                     if let Some(value) = value {
@@ -342,5 +370,7 @@ mod tests {
         assert_eq!(minutes_needed(-5.0, 5.0, 0.25, 7.0, 180), 47);
         assert_eq!(minutes_needed(6.0, 5.0, 0.25, 7.0, 180), 0);
         assert_eq!(minutes_needed(-30.0, 5.0, 0.1, 7.0, 120), 120);
+        // A short warm-up still runs for the minimum.
+        assert_eq!(minutes_needed(4.5, 5.0, 0.25, 0.0, 120), MIN_WARMUP_MINUTES);
     }
 }

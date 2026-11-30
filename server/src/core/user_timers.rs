@@ -503,6 +503,7 @@ fn replan(
         &entry.definition.action,
         t,
         *warmup_minutes,
+        ms,
     );
     let planned = (finish - i64::from(plan.minutes) * 60_000).max(ms);
     let first = entry.runtime.plan.is_none();
@@ -512,6 +513,19 @@ fn replan(
     entry.runtime.next_start_ms = Some(planned);
     entry.runtime.plan = Some(plan.note);
     true
+}
+
+fn too_short_to_start(entry: &UserTimerEntry, ms: i64) -> bool {
+    matches!(
+        entry.definition.schedule,
+        UserTimerSchedule::ReadyBy {
+            temperature: Some(_),
+            ..
+        }
+    ) && entry
+        .runtime
+        .finish_ms
+        .is_some_and(|finish| finish - ms < i64::from(warmup::MIN_WARMUP_MINUTES) * 60_000)
 }
 
 /// Learn from finished heater runs and store improved models.
@@ -631,6 +645,18 @@ pub async fn tick(handle: &StateHandle, now: DateTime<Utc>) -> Result<()> {
                 } else {
                     "Missed while the server was unavailable; start skipped".into()
                 });
+                complete(entry, now);
+                persist(handle, &catalog).await?;
+                continue;
+            }
+            // A temperature warm-up that would end within a few minutes (a
+            // late start, or a reading that dipped just before the ready
+            // time) is not worth switching the heater on for.
+            if too_short_to_start(entry, ms) {
+                entry.runtime.last_message = Some(format!(
+                    "Less than {} min left before the ready time; warm-up skipped",
+                    warmup::MIN_WARMUP_MINUTES
+                ));
                 complete(entry, now);
                 persist(handle, &catalog).await?;
                 continue;
@@ -1003,7 +1029,37 @@ mod tests {
         std::sync::Arc::make_mut(&mut snapshot.devices)
             .0
             .insert(device.get_device_key(), device);
+        reported_at(
+            &mut snapshot,
+            Some(at("2026-11-30T00:00:00Z").timestamp_millis()),
+        );
         snapshot
+    }
+    fn reported_at(snapshot: &mut RuntimeSnapshot, ms: Option<i64>) {
+        use crate::types::device_health::{
+            DeviceHealth, EffectiveReportingPolicy, ReportingPolicy,
+        };
+        std::sync::Arc::make_mut(&mut snapshot.device_health)
+            .devices
+            .insert(
+                "dummy/car".into(),
+                DeviceHealth {
+                    device_key: "dummy/car".into(),
+                    integration_id: "dummy".into(),
+                    name: "Car".into(),
+                    status: "healthy".into(),
+                    effective_policy: EffectiveReportingPolicy {
+                        source: "default".into(),
+                        policy: ReportingPolicy::Inherit,
+                        description: String::new(),
+                        scheduling_grace_seconds: 0,
+                    },
+                    last_fresh_report_ms: ms,
+                    last_cached_report_ms: None,
+                    expected_by_ms: None,
+                    issues: vec![],
+                },
+            );
     }
     fn temperature_ready() -> UserTimerDefinition {
         let mut d = ready("08:00", None, vec![1, 2, 3, 4, 5, 6, 7]);
@@ -1057,6 +1113,27 @@ mod tests {
         let (state, _rx) = crate::core::event::tests::test_state();
         assert!(replan(&mut e, &state.snapshot.load_full(), &models, ms));
         assert_eq!(e.runtime.next_start_ms, Some(ready_at - 40 * 60_000));
+        // Just short of the target: the warm-up runs for the minimum.
+        assert!(replan(&mut e, &with_car_temperature(4.9), &models, ms));
+        assert_eq!(
+            e.runtime.next_start_ms,
+            Some(ready_at - i64::from(warmup::MIN_WARMUP_MINUTES) * 60_000)
+        );
+        // A reading the sensor last reported over three hours ago is not
+        // trusted either.
+        let mut stale = with_car_temperature(-5.0);
+        reported_at(&mut stale, Some(ms - warmup::MAX_READING_AGE_MS - 1));
+        assert!(replan(&mut e, &stale, &models, ms));
+        assert_eq!(e.runtime.next_start_ms, Some(ready_at - 40 * 60_000));
+        assert!(e
+            .runtime
+            .plan
+            .as_deref()
+            .unwrap()
+            .contains("No temperature reading"));
+        // Less than the minimum left at the start: skipped, not switched on.
+        assert!(too_short_to_start(&e, ready_at - 9 * 60_000));
+        assert!(!too_short_to_start(&e, ready_at - 10 * 60_000));
         // A temperature target needs a single device to switch on.
         let mut bad = temperature_ready();
         bad.action = UserTimerAction::Scene {
