@@ -78,14 +78,8 @@ export function ScheduleFields({
           )}
         />
       )}
-      {s.kind === 'ready_by' && (
-        <Field
-          label={
-            s.temperature
-              ? 'Without a reading, warm up for (minutes)'
-              : 'Warm up for (minutes)'
-          }
-        >
+      {s.kind === 'ready_by' && !s.temperature && (
+        <Field label="Warm up for (minutes)">
           <Input
             type="number"
             min={1}

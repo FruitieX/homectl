@@ -110,21 +110,20 @@ pub fn minutes_needed(current: f64, target: f64, rate: f64, lag: f64, max: u32) 
 }
 
 /// How long to warm up, from the live reading and the learned model. Without
-/// a recent reading, the timer's fixed warm-up applies.
+/// a recent reading, the timer does not switch on.
 pub fn plan(
     snapshot: &RuntimeSnapshot,
     catalog: &UserTimers,
     action: &UserTimerAction,
     t: &ReadyByTemperature,
-    fallback_minutes: u32,
     now_ms: i64,
 ) -> Plan {
     let Some(current) = fresh_reading(snapshot, &t.sensor_key, &t.reading, now_ms) else {
+        // No recent reading usually means the car is elsewhere: heating an
+        // empty parking spot helps nobody.
         return Plan {
-            minutes: fallback_minutes.min(t.max_warmup_minutes),
-            note: format!(
-                "No temperature reading in the last 3 hours; warming up for {fallback_minutes} min"
-            ),
+            minutes: 0,
+            note: "No temperature reading in the last 3 hours; the heater stays off".into(),
         };
     };
     let (rate, lag, learned) = heater_key(action)

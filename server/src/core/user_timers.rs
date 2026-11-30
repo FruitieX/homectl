@@ -484,7 +484,6 @@ fn replan(
 ) -> bool {
     let UserTimerSchedule::ReadyBy {
         temperature: Some(t),
-        warmup_minutes,
         ..
     } = &entry.definition.schedule
     else {
@@ -497,14 +496,7 @@ fn replan(
     if !entry.definition.enabled || r.active || r.pending.is_some() || start <= ms || finish <= ms {
         return false;
     }
-    let plan = warmup::plan(
-        snapshot,
-        models,
-        &entry.definition.action,
-        t,
-        *warmup_minutes,
-        ms,
-    );
+    let plan = warmup::plan(snapshot, models, &entry.definition.action, t, ms);
     let planned = (finish - i64::from(plan.minutes) * 60_000).max(ms);
     let first = entry.runtime.plan.is_none();
     if !first && (planned - start).abs() < 120_000 {
@@ -1109,10 +1101,11 @@ mod tests {
         // Already warm: no warm-up, the start waits at the ready time.
         assert!(replan(&mut e, &with_car_temperature(8.0), &models, ms));
         assert_eq!(e.runtime.next_start_ms, Some(ready_at));
-        // No reading: the fixed warm-up applies.
+        // No reading (the car is elsewhere): the heater stays off.
+        assert!(replan(&mut e, &with_car_temperature(-5.0), &models, ms));
         let (state, _rx) = crate::core::event::tests::test_state();
         assert!(replan(&mut e, &state.snapshot.load_full(), &models, ms));
-        assert_eq!(e.runtime.next_start_ms, Some(ready_at - 40 * 60_000));
+        assert_eq!(e.runtime.next_start_ms, Some(ready_at));
         // Just short of the target: the warm-up runs for the minimum.
         assert!(replan(&mut e, &with_car_temperature(4.9), &models, ms));
         assert_eq!(
@@ -1124,7 +1117,7 @@ mod tests {
         let mut stale = with_car_temperature(-5.0);
         reported_at(&mut stale, Some(ms - warmup::MAX_READING_AGE_MS - 1));
         assert!(replan(&mut e, &stale, &models, ms));
-        assert_eq!(e.runtime.next_start_ms, Some(ready_at - 40 * 60_000));
+        assert_eq!(e.runtime.next_start_ms, Some(ready_at));
         assert!(e
             .runtime
             .plan

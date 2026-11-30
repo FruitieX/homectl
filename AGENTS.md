@@ -111,8 +111,8 @@ sensor reading and a per heater/sensor model (`rate · max(0, t − lag)`) learn
 from every complete run of the heater, timer-started or manual, and stored as
 `heating_models`. Once on, the heater runs until the ready time (one switch-on
 and one switch-off per run); warm-ups are at least 10 minutes, a start with less
-time left is skipped, and a sensor silent for over 3 hours falls back to the
-fixed warm-up. The `device_timers` dashboard widget toggles one device on tap
+time left is skipped, and without a sensor reading in the last 3 hours (the car
+is elsewhere) the heater stays off. The `device_timers` dashboard widget toggles one device on tap
 and opens that device's timers on long press.
 
 ### State actor & runtime snapshot

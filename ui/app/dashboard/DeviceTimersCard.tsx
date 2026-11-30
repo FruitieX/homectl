@@ -71,9 +71,11 @@ function nextUp(timers: UserTimerEntry[]) {
     .sort((a, b) => a.runtime.next_start_ms! - b.runtime.next_start_ms!)[0];
   if (!next) return 'No timer set · hold for timers';
   const { definition: d, runtime: r } = next;
-  return d.schedule.kind === 'ready_by' && r.finish_ms
-    ? `Ready ${clock(r.finish_ms)} · starts ${clock(r.next_start_ms!)}`
-    : `${d.name} · ${clock(r.next_start_ms!)}`;
+  if (d.schedule.kind !== 'ready_by' || !r.finish_ms)
+    return `${d.name} · ${clock(r.next_start_ms!)}`;
+  return r.next_start_ms === r.finish_ms
+    ? `Ready ${clock(r.finish_ms)} · stays off`
+    : `Ready ${clock(r.finish_ms)} · starts ${clock(r.next_start_ms!)}`;
 }
 
 export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
