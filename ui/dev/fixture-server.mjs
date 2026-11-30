@@ -1741,6 +1741,7 @@ const server = http.createServer(async (req, res) => {
                   grid_w: row.grid_w,
                   grid_h: row.grid_h,
                   sort_order: row.sort_order,
+                  screens: row.config?.screens ?? {},
                   revision_token: token(row),
                 },
               ]),
@@ -1773,9 +1774,16 @@ const server = http.createServer(async (req, res) => {
           for (const row of widgets.filter(
             (row) => row.layout_id === layoutId,
           )) {
-            const { revision_token: _revision, ...placement } =
-              value.placements[row.id];
+            const {
+              revision_token: _revision,
+              screens = {},
+              ...placement
+            } = value.placements[row.id];
             Object.assign(row, placement);
+            if (row.config) {
+              row.config = { ...row.config, screens };
+              if (!Object.keys(screens).length) delete row.config.screens;
+            }
           }
           db.config.dashboardWidgets = widgets.filter(
             (row) =>

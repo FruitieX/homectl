@@ -4,6 +4,12 @@ import { readApiResponse } from '@/hooks/useConfig';
 import { useEntityDraft } from '@/hooks/useEntityDraft';
 import { useRecordConfigWrite } from '@/hooks/configWriteStatus';
 import type { DashboardWidget } from '@/hooks/useDashboard';
+import {
+  compactDashboardScreens,
+  type DashboardScreen,
+  type DashboardScreenPlacement,
+  type DashboardWidgetScreens,
+} from '@/lib/dashboard-layout';
 
 export type Arrangement = {
   layout_id: number;
@@ -15,6 +21,9 @@ export type Arrangement = {
       grid_w: number;
       grid_h: number;
       sort_order: number;
+      /** Phone/tablet/desktop adjustments; the tablet's size and order are
+       * the grid fields above. */
+      screens: DashboardWidgetScreens;
       revision_token: string;
     }
   >;
@@ -43,6 +52,7 @@ export function useDashboardArrangement(
                   grid_w: row.width,
                   grid_h: row.height,
                   sort_order: row.position,
+                  screens: row.screens ?? {},
                   revision_token: row.revision_token ?? '',
                 },
               ]),
@@ -88,32 +98,85 @@ export function useDashboardArrangement(
                 width: placement.grid_w,
                 height: placement.grid_h,
                 position: placement.sort_order,
+                screens: placement.screens,
               }
             : row;
         })
         .sort((a, b) => a.position - b.position),
     [widgets, draft.value],
   );
-  return {
-    draft,
-    widgets: arranged,
-    resize: async (id: string, patch: Partial<DashboardWidget>) => {
-      const row = arranged.find((row) => row.id === id);
-      if (!row) throw Error('Widget is unavailable.');
-      draft.change((current) => ({
+  const adjust = (
+    id: string,
+    screen: DashboardScreen,
+    patch: DashboardScreenPlacement,
+  ) =>
+    draft.change((current) => {
+      const placement = current.placements[id];
+      return {
         ...current,
         placements: {
           ...current.placements,
           [id]: {
-            ...current.placements[id],
-            grid_w: patch.width ?? row.width,
-            grid_h: patch.height ?? row.height,
+            ...placement,
+            screens: compactDashboardScreens({
+              ...placement.screens,
+              [screen]: { ...placement.screens?.[screen], ...patch },
+            }),
           },
         },
-      }));
+      };
+    });
+  return {
+    draft,
+    widgets: arranged,
+    /** Resizes on one screen: the tablet size is the widget's own size. */
+    resize: async (
+      id: string,
+      patch: Partial<DashboardWidget>,
+      screen: DashboardScreen = 'tablet',
+    ) => {
+      const row = arranged.find((row) => row.id === id);
+      if (!row) throw Error('Widget is unavailable.');
+      if (screen === 'tablet')
+        draft.change((current) => ({
+          ...current,
+          placements: {
+            ...current.placements,
+            [id]: {
+              ...current.placements[id],
+              grid_w: patch.width ?? row.width,
+              grid_h: patch.height ?? row.height,
+            },
+          },
+        }));
+      else adjust(id, screen, { w: patch.width, h: patch.height });
       return { ...row, ...patch };
     },
-    reorder: async (ids: string[]) => {
+    /** Orders the visible widgets of one screen. */
+    reorder: async (ids: string[], screen: DashboardScreen = 'tablet') => {
+      if (screen !== 'tablet') {
+        draft.change((current) => ({
+          ...current,
+          placements: Object.fromEntries(
+            Object.entries(current.placements).map(([id, placement]) => [
+              id,
+              ids.includes(id)
+                ? {
+                    ...placement,
+                    screens: compactDashboardScreens({
+                      ...placement.screens,
+                      [screen]: {
+                        ...placement.screens?.[screen],
+                        order: ids.indexOf(id),
+                      },
+                    }),
+                  }
+                : placement,
+            ]),
+          ),
+        }));
+        return;
+      }
       draft.change((current) => ({
         ...current,
         placements: Object.fromEntries(
@@ -126,6 +189,20 @@ export function useDashboardArrangement(
         ),
       }));
     },
+    setHidden: (id: string, screen: DashboardScreen, hidden: boolean) =>
+      adjust(id, screen, { hidden }),
+    /** Back to the automatic arrangement on one screen. */
+    resetScreen: (screen: DashboardScreen) =>
+      draft.change((current) => ({
+        ...current,
+        placements: Object.fromEntries(
+          Object.entries(current.placements).map(([id, placement]) => {
+            const screens = { ...placement.screens };
+            delete screens[screen];
+            return [id, { ...placement, screens }];
+          }),
+        ),
+      })),
     remove: (id: string) =>
       draft.change((current) => ({
         ...current,

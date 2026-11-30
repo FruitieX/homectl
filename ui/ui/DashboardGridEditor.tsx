@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -8,7 +9,7 @@ import {
 
 import { type DashboardWidget } from '@/hooks/useDashboard';
 import {
-  getDashboardColumnsForScreen,
+  useDashboardEditingSettings,
   type DashboardGridSnap,
   type DashboardScreenSimulation,
 } from '@/hooks/dashboardEditing';
@@ -19,23 +20,37 @@ import {
   clampDashboardWidgetHeight,
   clampDashboardWidgetWidth,
   getDashboardWidgetGridStyle,
-  getDashboardWidgetResponsiveGridStyle,
-  DASHBOARD_COMPACT_COLUMNS,
-  DASHBOARD_MOBILE_COLUMNS,
-  DASHBOARD_WIDE_COLUMNS,
+  getDashboardScreenForWidth,
+  hasDashboardScreenAdjustments,
+  resolveDashboardPlacement,
+  DASHBOARD_SCREEN_COLUMNS,
+  DASHBOARD_SCREENS,
+  type DashboardScreen,
 } from '@/lib/dashboard-layout';
 import { Button } from '@/ui/primitives/button';
 import { DashboardWidgetCard } from '@/ui/DashboardWidgetCard';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 const GRID_ROW_HEIGHT_PX = 160;
 const GRID_GAP_PX = 12;
 const DRAG_THRESHOLD_PX = 6;
 
-type PreviewColumnCount =
-  | typeof DASHBOARD_MOBILE_COLUMNS
-  | typeof DASHBOARD_COMPACT_COLUMNS
-  | typeof DASHBOARD_WIDE_COLUMNS;
+type PreviewColumnCount = number;
+
+const SCREEN_LABELS: Record<DashboardScreen, string> = {
+  phone: 'Phone',
+  tablet: 'Tablet',
+  desktop: 'Desktop',
+};
+
+/** Widest a simulated screen is drawn, so a phone preview looks like one. */
+const SCREEN_PREVIEW_MAX_WIDTH: Record<DashboardScreen, string | undefined> = {
+  phone: '26rem',
+  tablet: '52rem',
+  desktop: undefined,
+};
+
+type ScreenWidget = DashboardWidget & { adjusted: boolean };
 
 type GridInteraction =
   | {
@@ -64,11 +79,16 @@ interface DashboardGridEditorProps {
   widgets: DashboardWidget[];
   onEdit: (widget: DashboardWidget) => void;
   onRemove: (widget: DashboardWidget) => void;
+  /** Resizes a widget on one screen size. */
   onUpdateWidget: (
     id: string,
     widget: Partial<DashboardWidget>,
+    screen: DashboardScreen,
   ) => Promise<DashboardWidget>;
-  onReorderWidgets: (ids: string[]) => Promise<void>;
+  /** Orders the visible widgets of one screen size. */
+  onReorderWidgets: (ids: string[], screen: DashboardScreen) => Promise<void>;
+  onSetHidden?: (id: string, screen: DashboardScreen, hidden: boolean) => void;
+  onResetScreen?: (screen: DashboardScreen) => void;
   variant?: 'settings' | 'inline';
   dashboardScrollEnabled?: boolean;
   gridSnap?: DashboardGridSnap;
@@ -85,7 +105,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-function sortWidgets(widgets: DashboardWidget[]) {
+function sortWidgets<T extends DashboardWidget>(widgets: T[]): T[] {
   return [...widgets].sort(
     (left, right) =>
       left.position - right.position || left.id.localeCompare(right.id),
@@ -115,14 +135,30 @@ function getGridMetrics(grid: HTMLDivElement, columns: PreviewColumnCount) {
 function getAutoLayoutStyle(
   widget: DashboardWidget,
   columns: PreviewColumnCount,
-  useResponsiveLayout: boolean,
 ) {
-  const width = clampDashboardWidgetWidth(widget.width, columns);
-  const height = clampDashboardWidgetHeight(widget.height);
+  return getDashboardWidgetGridStyle(
+    clampDashboardWidgetWidth(widget.width, columns),
+    clampDashboardWidgetHeight(widget.height),
+  );
+}
 
-  return useResponsiveLayout
-    ? getDashboardWidgetResponsiveGridStyle(widget.width, height)
-    : getDashboardWidgetGridStyle(width, height);
+/** The widgets as one screen size shows them: its sizes and order. */
+function forScreen(widgets: DashboardWidget[], screen: DashboardScreen) {
+  const visible: ScreenWidget[] = [];
+  const hidden: DashboardWidget[] = [];
+  for (const widget of widgets) {
+    const placement = resolveDashboardPlacement(widget, screen);
+    if (placement.hidden) hidden.push(widget);
+    else
+      visible.push({
+        ...widget,
+        width: placement.width,
+        height: placement.height,
+        position: placement.order,
+        adjusted: screen !== 'tablet' && placement.adjusted,
+      });
+  }
+  return { visible: sortWidgets(visible), hidden };
 }
 
 function getWidgetIds(widgets: DashboardWidget[]) {
@@ -169,6 +205,8 @@ export function DashboardGridEditor({
   onRemove,
   onUpdateWidget,
   onReorderWidgets,
+  onSetHidden,
+  onResetScreen,
   variant = 'settings',
   dashboardScrollEnabled = true,
   gridSnap = 0.25,
@@ -177,11 +215,18 @@ export function DashboardGridEditor({
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === 'undefined' ? 1024 : window.innerWidth,
   );
-  const previewColumns = getDashboardColumnsForScreen(
-    screenSimulation,
-    viewportWidth,
-  ) as PreviewColumnCount;
-  const [draftWidgets, setDraftWidgets] = useState(() => sortWidgets(widgets));
+  const [, setEditingSettings] = useDashboardEditingSettings();
+  const screen: DashboardScreen =
+    screenSimulation === 'device'
+      ? getDashboardScreenForWidth(viewportWidth)
+      : screenSimulation;
+  const deviceScreen = getDashboardScreenForWidth(viewportWidth);
+  const previewColumns = DASHBOARD_SCREEN_COLUMNS[screen];
+  const { visible: screenWidgets, hidden: hiddenWidgets } = useMemo(
+    () => forScreen(widgets, screen),
+    [widgets, screen],
+  );
+  const [draftWidgets, setDraftWidgets] = useState(screenWidgets);
   const [activeWidgetId, setActiveWidgetId] = useState<string | null>(null);
   const [activeInteractionKind, setActiveInteractionKind] = useState<
     GridInteraction['kind'] | null
@@ -199,19 +244,15 @@ export function DashboardGridEditor({
   const initialOrderRef = useRef<string[]>([]);
 
   useEffect(() => {
-    if (screenSimulation !== 'device') {
-      return;
-    }
-
     const updateForViewport = () => setViewportWidth(window.innerWidth);
     updateForViewport();
     window.addEventListener('resize', updateForViewport);
     return () => window.removeEventListener('resize', updateForViewport);
-  }, [screenSimulation]);
+  }, []);
 
   useEffect(() => {
-    setDraftWidgets(sortWidgets(widgets));
-  }, [widgets]);
+    setDraftWidgets(screenWidgets);
+  }, [screenWidgets]);
 
   useEffect(() => {
     draftWidgetsRef.current = draftWidgets;
@@ -389,7 +430,7 @@ export function DashboardGridEditor({
 
       interactionRef.current = null;
       if (event.type === 'pointercancel') {
-        setDraftWidgets(sortWidgets(widgets));
+        setDraftWidgets(screenWidgets);
         setActiveWidgetId(null);
         setActiveInteractionKind(null);
         setDropIndicator(null);
@@ -426,9 +467,9 @@ export function DashboardGridEditor({
           });
         });
         setSavingWidgetId(interaction.id);
-        void onReorderWidgets(orderedIds)
+        void onReorderWidgets(orderedIds, screen)
           .catch((error: unknown) => {
-            setDraftWidgets(sortWidgets(widgets));
+            setDraftWidgets(screenWidgets);
             setEditorError(
               error instanceof Error
                 ? error.message
@@ -447,12 +488,16 @@ export function DashboardGridEditor({
       }
 
       setSavingWidgetId(updatedWidget.id);
-      void onUpdateWidget(updatedWidget.id, {
-        width: updatedWidget.width,
-        height: updatedWidget.height,
-      })
+      void onUpdateWidget(
+        updatedWidget.id,
+        {
+          width: updatedWidget.width,
+          height: updatedWidget.height,
+        },
+        screen,
+      )
         .catch((error: unknown) => {
-          setDraftWidgets(sortWidgets(widgets));
+          setDraftWidgets(screenWidgets);
           setEditorError(
             error instanceof Error
               ? error.message
@@ -471,7 +516,7 @@ export function DashboardGridEditor({
       window.removeEventListener('pointerup', finishInteraction);
       window.removeEventListener('pointercancel', finishInteraction);
     };
-  }, [onReorderWidgets, onUpdateWidget, widgets]);
+  }, [onReorderWidgets, onUpdateWidget, screenWidgets, screen]);
 
   const startDrag = (
     event: PointerEvent<HTMLDivElement>,
@@ -527,12 +572,60 @@ export function DashboardGridEditor({
   };
 
   const isInline = variant === 'inline';
-  const usesDeviceLayout = isInline && screenSimulation === 'device';
+  const adjustable = screen !== 'tablet';
+  const previewMaxWidth =
+    DASHBOARD_SCREENS.indexOf(screen) < DASHBOARD_SCREENS.indexOf(deviceScreen)
+      ? SCREEN_PREVIEW_MAX_WIDTH[screen]
+      : undefined;
 
   return (
     <div
       className={cn('space-y-3', isInline && 'flex min-h-0 flex-1 flex-col')}
     >
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Screen size to arrange"
+          className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5"
+        >
+          {DASHBOARD_SCREENS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={screen === option}
+              onClick={() =>
+                setEditingSettings((current) => ({
+                  ...current,
+                  screenSimulation: option === deviceScreen ? 'device' : option,
+                }))
+              }
+              className={cn(
+                'min-h-9 rounded-lg px-3 text-sm transition-colors',
+                screen === option
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {SCREEN_LABELS[option]}
+              {option === deviceScreen ? ' (this screen)' : ''}
+            </button>
+          ))}
+        </div>
+        <p className="flex-1 text-sm text-muted-foreground">
+          {adjustable
+            ? `Changes here apply to the ${screen} only. Untouched widgets follow the tablet arrangement.`
+            : 'The tablet arrangement is the base: phone and desktop follow it unless adjusted.'}
+        </p>
+        {adjustable &&
+        onResetScreen &&
+        hasDashboardScreenAdjustments(widgets, screen) ? (
+          <Button variant="outline" onClick={() => onResetScreen(screen)}>
+            <RotateCcw />
+            Reset {screen} to automatic
+          </Button>
+        ) : null}
+      </div>
       {editorError ? (
         <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           {editorError}
@@ -542,7 +635,9 @@ export function DashboardGridEditor({
         className={cn(
           !isInline && 'rounded-3xl bg-muted/20 p-3',
           isInline && 'min-h-0 flex-1',
+          previewMaxWidth && 'mx-auto w-full',
         )}
+        style={{ maxWidth: previewMaxWidth }}
       >
         <div
           className={cn(
@@ -560,9 +655,8 @@ export function DashboardGridEditor({
                 : isInline && 'h-full min-h-0 flex-1 overflow-hidden',
             )}
             style={{
-              gridTemplateColumns: usesDeviceLayout
-                ? undefined
-                : `repeat(${previewColumns * DASHBOARD_GRID_PRECISION}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${previewColumns * DASHBOARD_GRID_PRECISION}, minmax(0, 1fr))`,
+              gridAutoFlow: screen === 'tablet' ? 'row' : 'row dense',
               gridAutoRows:
                 isInline && dashboardScrollEnabled
                   ? 'minmax(calc(var(--dashboard-row) / 4), auto)'
@@ -588,11 +682,7 @@ export function DashboardGridEditor({
                   savingWidgetId === widget.id && 'opacity-70',
                 )}
                 style={{
-                  ...getAutoLayoutStyle(
-                    widget,
-                    previewColumns,
-                    usesDeviceLayout,
-                  ),
+                  ...getAutoLayoutStyle(widget, previewColumns),
                   margin: isInline
                     ? 'calc(var(--dashboard-gap) / 2)'
                     : `${GRID_GAP_PX / 2}px`,
@@ -615,7 +705,7 @@ export function DashboardGridEditor({
                     to = from + (event.key === 'ArrowUp' ? -1 : 1);
                   if (to < 0 || to >= ids.length) return;
                   [ids[from], ids[to]] = [ids[to], ids[from]];
-                  void onReorderWidgets(ids).catch((error) =>
+                  void onReorderWidgets(ids, screen).catch((error) =>
                     setEditorError(
                       error instanceof Error
                         ? error.message
@@ -627,7 +717,25 @@ export function DashboardGridEditor({
                 <div className="pointer-events-none h-full min-h-0">
                   <WidgetPreview widget={widget} />
                 </div>
+                {widget.adjusted ? (
+                  <span className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-full bg-info/20 px-2 py-0.5 text-xs text-info">
+                    Adjusted
+                  </span>
+                ) : null}
                 <div className="absolute right-2 top-2 z-30 flex gap-1">
+                  {onSetHidden ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="pointer-events-auto size-8 rounded-xl border border-border/70 bg-background/85 shadow-sm backdrop-blur hover:bg-background"
+                      aria-label={`Hide ${widget.title} on ${screen}`}
+                      title={`Hide on ${screen}`}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => onSetHidden(widget.id, screen, true)}
+                    >
+                      <EyeOff />
+                    </Button>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="icon"
@@ -683,13 +791,16 @@ export function DashboardGridEditor({
                             ? -gridSnap
                             : 0),
                     );
-                    void onUpdateWidget(widget.id, { width, height }).catch(
-                      (error) =>
-                        setEditorError(
-                          error instanceof Error
-                            ? error.message
-                            : 'Could not update size.',
-                        ),
+                    void onUpdateWidget(
+                      widget.id,
+                      { width, height },
+                      screen,
+                    ).catch((error) =>
+                      setEditorError(
+                        error instanceof Error
+                          ? error.message
+                          : 'Could not update size.',
+                      ),
                     );
                   }}
                   onPointerDown={(event) => startResize(event, widget)}
@@ -723,6 +834,24 @@ export function DashboardGridEditor({
           </div>
         </div>
       </div>
+      {hiddenWidgets.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-border p-3 text-sm">
+          <span className="text-muted-foreground">Hidden on {screen}:</span>
+          {hiddenWidgets.map((widget) => (
+            <Button
+              key={widget.id}
+              variant="outline"
+              size="sm"
+              disabled={!onSetHidden}
+              onClick={() => onSetHidden?.(widget.id, screen, false)}
+              aria-label={`Show ${widget.title} on ${screen}`}
+            >
+              <Eye />
+              {widget.title}
+            </Button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

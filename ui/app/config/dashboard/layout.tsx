@@ -16,6 +16,7 @@ import {
 } from '@/ui/primitives/dropdown-menu';
 import { ConfigPageHeader } from '../page-header';
 import { EditorPreferences } from './EditorPreferences';
+import { useDashboardDeviceLayout } from '@/hooks/dashboardDeviceLayout';
 import {
   useDashboardConfig,
   widgetTitle,
@@ -27,6 +28,7 @@ export default function DashboardLayoutEditor() {
     api = useDashboardConfig(layoutId),
     navigate = useNavigate();
   const [error, setError] = useState('');
+  const [deviceLayout, setDeviceLayout] = useDashboardDeviceLayout();
   const initial = useMemo<DashboardLayoutRow>(
     () => ({ id: 0, name: '', is_default: false }),
     [],
@@ -162,6 +164,26 @@ export default function DashboardLayoutEditor() {
               Setting a default replaces the previous default. Displays can
               still open a specific dashboard.
             </p>
+            {!creating && (
+              <>
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={deviceLayout === layoutId}
+                    onChange={(event) =>
+                      setDeviceLayout(event.target.checked ? layoutId : null)
+                    }
+                  />
+                  Always open this dashboard on this device
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Saved in this browser right away, for a display that needs
+                  different widgets. Phones, tablets and desktops can already
+                  arrange the same dashboard differently in the dashboard
+                  editor.
+                </p>
+              </>
+            )}
           </SettingsSection>
           {!creating && (
             <SettingsSection

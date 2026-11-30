@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAppConfig } from './appConfig';
+import type { DashboardWidgetScreens } from '@/lib/dashboard-layout';
 
 // Widget type definitions
 export type WidgetType =
@@ -34,6 +35,8 @@ export interface DashboardWidget {
   width: number;
   height: number;
   options: Record<string, unknown>;
+  /** Phone/tablet/desktop adjustments, stored as `config.screens`. */
+  screens?: DashboardWidgetScreens;
   secret_fields?: string[];
   revision_token?: string;
 }
@@ -421,6 +424,9 @@ function toDashboardWidget(row: DashboardWidgetRow): DashboardWidget {
     width: row.grid_w,
     height: row.grid_h,
     options,
+    screens: isRecord(config.screens)
+      ? (config.screens as DashboardWidgetScreens)
+      : {},
     secret_fields: row.secret_fields,
     revision_token: row.revision_token,
   };

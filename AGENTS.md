@@ -390,6 +390,18 @@ re-validates and applies through the normal device command path. Nothing is
 written before the user applies. The AppBar has no search field: search lives
 in the navigation rail / bottom navigation and the Ctrl+K command palette.
 
+Dashboard widgets are sized and ordered for the 6-column tablet grid; that is
+the base arrangement. Phones (4 columns, below 600px) and desktops (12 columns,
+from 1024px) derive from it automatically (`resolveDashboardPlacement` in
+`ui/lib/dashboard-layout.ts`): desktops keep each widget's size in columns and
+pack densely, phones pair widgets of half a row and give the rest a full row.
+The dashboard editor's Phone/Tablet/Desktop switch edits one screen size;
+adjustments (size, order, hidden) are stored per widget as `config.screens`
+and travel through the layout arrangement endpoint. The live grid renders all
+three placements as `--dw-*` custom properties and lets media queries choose,
+so no viewport measuring is needed. A browser can also be pinned to a layout
+("Always open this dashboard on this device", local storage).
+
 Settings navigation comes from one ordered catalog
 (`ui/app/config/sections.ts`), grouped as Your home, Automations, Displays and
 System. Pages that belong to one task are tabs of a section rather than menu

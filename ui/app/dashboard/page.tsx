@@ -14,10 +14,11 @@ import { useDashboardLayouts, useDashboardWidgets } from '@/hooks/useDashboard';
 import { useDashboardEditingSettings } from '@/hooks/dashboardEditing';
 import { cn } from '@/lib/cn';
 import { useDashboardScroll } from '@/hooks/dashboardScroll';
+import { useDashboardDeviceLayout } from '@/hooks/dashboardDeviceLayout';
 import { useIsFullscreen } from '@/hooks/isFullscreen';
 import { useAtomValue } from 'jotai';
 import { fullscreenEdgeToEdgeAtom } from '@/hooks/preferences';
-import { getDashboardWidgetResponsiveGridStyle } from '@/lib/dashboard-layout';
+import { getDashboardWidgetScreenStyle } from '@/lib/dashboard-layout';
 import { Alert, AlertDescription, AlertTitle } from '@/ui/primitives/alert';
 import { Button } from '@/ui/primitives/button';
 import { confirmDialog } from '@/ui/primitives/confirm-dialog';
@@ -28,11 +29,11 @@ import { DashboardGridEditor } from '@/ui/DashboardGridEditor';
 
 function DashboardLoadingGrid() {
   return (
-    <div className="grid grid-cols-4 gap-3 min-[37.5rem]:grid-cols-6 lg:grid-cols-8">
-      <Skeleton className="col-span-4 h-44 rounded-3xl min-[37.5rem]:col-span-3 lg:col-span-2" />
-      <Skeleton className="col-span-4 h-44 rounded-3xl min-[37.5rem]:col-span-3 lg:col-span-2" />
-      <Skeleton className="col-span-4 h-64 rounded-3xl lg:col-span-4" />
-      <Skeleton className="col-span-4 h-64 rounded-3xl lg:col-span-4" />
+    <div className="grid grid-cols-4 gap-3 min-[37.5rem]:grid-cols-6 lg:grid-cols-12">
+      <Skeleton className="col-span-4 h-44 rounded-3xl min-[37.5rem]:col-span-3 lg:col-span-3" />
+      <Skeleton className="col-span-4 h-44 rounded-3xl min-[37.5rem]:col-span-3 lg:col-span-3" />
+      <Skeleton className="col-span-4 h-64 rounded-3xl min-[37.5rem]:col-span-6" />
+      <Skeleton className="col-span-4 h-64 rounded-3xl min-[37.5rem]:col-span-6" />
     </div>
   );
 }
@@ -57,8 +58,10 @@ export default function Page() {
     loading: layoutsLoading,
     error: layoutsError,
   } = useDashboardLayouts();
+  const [deviceLayout] = useDashboardDeviceLayout();
   const activeLayout =
     layouts.find((layout) => layout.id === searchParams.get('layout')) ??
+    layouts.find((layout) => layout.id === deviceLayout) ??
     layouts.find((layout) => layout.is_default) ??
     layouts[0] ??
     null;
@@ -267,6 +270,8 @@ export default function Page() {
                 }}
                 onUpdateWidget={arrangement.resize}
                 onReorderWidgets={arrangement.reorder}
+                onSetHidden={arrangement.setHidden}
+                onResetScreen={arrangement.resetScreen}
               />
             ) : (
               <div
@@ -292,10 +297,7 @@ export default function Page() {
                       'dashboard-layout-item min-h-0 min-w-0 *:h-full',
                     )}
                     style={{
-                      ...getDashboardWidgetResponsiveGridStyle(
-                        widget.width,
-                        widget.height,
-                      ),
+                      ...getDashboardWidgetScreenStyle(widget),
                       margin: 'calc(var(--dashboard-gap) / 2)',
                     }}
                   >

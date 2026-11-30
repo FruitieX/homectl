@@ -35,22 +35,23 @@ export const DASHBOARD_SCREEN_SIMULATION_OPTIONS: Array<{
   {
     value: 'device',
     label: 'Device size',
-    description: 'Use this device’s actual responsive dashboard size.',
+    description: 'Arrange the screen size this device shows.',
   },
   {
     value: 'phone',
     label: 'Phone',
-    description: 'Simulate a narrow four-column dashboard.',
+    description: 'Arrange the four-column phone dashboard.',
   },
   {
     value: 'tablet',
     label: 'Tablet',
-    description: 'Simulate a six-column dashboard.',
+    description:
+      'Arrange the six-column tablet dashboard, the base for the others.',
   },
   {
     value: 'desktop',
     label: 'Desktop',
-    description: 'Simulate a wide eight-column dashboard.',
+    description: 'Arrange the twelve-column desktop dashboard.',
   },
 ];
 

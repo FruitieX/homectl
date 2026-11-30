@@ -19,6 +19,7 @@ import {
   TrendingUp,
   Waves,
   Smartphone,
+  Tablet,
 } from 'lucide-react';
 import {
   widgetRegistry,
@@ -29,6 +30,10 @@ import { DashboardWidgetCard } from '@/ui/DashboardWidgetCard';
 import { Button } from '@/ui/primitives/button';
 import { Input } from '@/ui/primitives/input';
 import { cn } from '@/lib/cn';
+import {
+  DASHBOARD_SCREEN_COLUMNS,
+  resolveDashboardPlacement,
+} from '@/lib/dashboard-layout';
 
 const icons = {
   timers: Timer,
@@ -152,7 +157,7 @@ export function WidgetTypeGallery({
 const sizes = [
   { label: 'Compact', width: 2, height: 2 },
   { label: 'Standard', width: 4, height: 3 },
-  { label: 'Wide', width: 8, height: 3 },
+  { label: 'Wide', width: 6, height: 3 },
   { label: 'Tall', width: 4, height: 5 },
 ];
 
@@ -210,34 +215,44 @@ export function WidgetSizePresets({
           </button>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {[
-          { label: 'Desktop · 8 columns', columns: 8 },
-          { label: 'Phone · 4 columns', columns: 4 },
-        ].map(({ label, columns }) => (
-          <div key={label}>
-            <p className="mb-1 text-xs text-muted-foreground">{label}</p>
-            <div
-              className="grid h-7 gap-1"
-              style={{
-                gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`,
-              }}
-              aria-label={`${Math.min(width, columns)} of ${columns} columns`}
-            >
-              {Array.from({ length: columns }, (_, index) => (
-                <span
-                  key={index}
-                  className={cn(
-                    'rounded-sm border',
-                    index < width
-                      ? 'border-primary/30 bg-primary/20'
-                      : 'border-border bg-muted/30',
-                  )}
-                />
-              ))}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {(
+          [
+            { label: 'Tablet · 6 columns', screen: 'tablet' },
+            { label: 'Desktop · 12 columns', screen: 'desktop' },
+            { label: 'Phone · 4 columns', screen: 'phone' },
+          ] as const
+        ).map(({ label, screen }) => {
+          const columns = DASHBOARD_SCREEN_COLUMNS[screen];
+          const span = resolveDashboardPlacement(
+            { width, height, position: 0 },
+            screen,
+          ).width;
+          return (
+            <div key={label}>
+              <p className="mb-1 text-xs text-muted-foreground">{label}</p>
+              <div
+                className="grid h-7 gap-1"
+                style={{
+                  gridTemplateColumns: `repeat(${columns}, minmax(0,1fr))`,
+                }}
+                aria-label={`${span} of ${columns} columns`}
+              >
+                {Array.from({ length: columns }, (_, index) => (
+                  <span
+                    key={index}
+                    className={cn(
+                      'rounded-sm border',
+                      index < span
+                        ? 'border-primary/30 bg-primary/20'
+                        : 'border-border bg-muted/30',
+                    )}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -253,7 +268,10 @@ export function WidgetDraftPreview({ widget }: { widget: DashboardWidget }) {
   const safeHeight = Number.isFinite(widget.height)
     ? Math.max(0.25, widget.height)
     : 2;
-  const width = phone ? Math.min(safeWidth, 4) : Math.min(safeWidth, 8);
+  const width = resolveDashboardPlacement(
+    { ...widget, width: safeWidth },
+    phone ? 'phone' : 'tablet',
+  ).width;
   const previewWidth = Math.max(120, width * (phone ? 85 : 112));
   return (
     <section
@@ -270,8 +288,8 @@ export function WidgetDraftPreview({ widget }: { widget: DashboardWidget }) {
             aria-pressed={!phone}
             onClick={() => setPhone(false)}
           >
-            <Monitor className="size-4" />
-            Desktop
+            <Tablet className="size-4" />
+            Tablet
           </Button>
           <Button
             size="sm"

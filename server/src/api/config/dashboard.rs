@@ -86,6 +86,68 @@ mod tests {
         assert_eq!(response.status(), StatusCode::CONFLICT);
     }
     #[tokio::test]
+    async fn dashboard_arrangement_stores_per_screen_adjustments_in_widget_config() {
+        let (mut state, _events) = crate::core::event::tests::test_state();
+        state.upsert_dashboard_layout(DashboardLayoutRow {
+            id: 1,
+            name: "Home".into(),
+            is_default: true,
+        });
+        state.upsert_dashboard_widget(DashboardWidgetRow {
+            id: 1,
+            layout_id: 1,
+            widget_type: "clock".into(),
+            config: json!({"title":"Clock","options":{"format":"24h"}}),
+            grid_x: 0,
+            grid_y: 0,
+            grid_w: 3.0,
+            grid_h: 2.0,
+            sort_order: 0,
+        });
+        let original = arrangement(1, &state.runtime_config.dashboard_widgets);
+        assert_eq!(original.placements["1"].screens, json!({}));
+        let snapshot = state.snapshot.clone();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let handle = crate::core::state::actor::spawn_state_actor(state, snapshot.clone(), tx);
+        let routes = routes(&snapshot, &handle);
+        let put = |value: &Arrangement, expected: &Arrangement| {
+            warp::test::request()
+                .method("PUT")
+                .path("/dashboard/layouts/1/arrangement")
+                .json(&json!({"value":value,"expected":expected}))
+        };
+        for bad in [
+            json!({"watch":{"hidden":true}}),
+            json!({"phone":{"w":5}}),
+            json!({"desktop":{"order":-1}}),
+            json!({"desktop":{"colour":"red"}}),
+        ] {
+            let mut invalid = original.clone();
+            invalid.placements.get_mut("1").unwrap().screens = bad.clone();
+            let response = put(&invalid, &original).reply(&routes).await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{bad}");
+        }
+        let mut value = original.clone();
+        value.placements.get_mut("1").unwrap().screens =
+            json!({"desktop":{"w":4,"h":1.5,"order":2},"phone":{"hidden":true}});
+        let response = put(&value, &original).reply(&routes).await;
+        assert_eq!(response.status(), StatusCode::OK, "{:?}", response.body());
+        let saved = snapshot.load().runtime_config.dashboard_widgets[0].clone();
+        assert_eq!(saved.config["screens"]["desktop"]["w"], 4);
+        assert_eq!(saved.config["screens"]["phone"]["hidden"], true);
+        assert_eq!(saved.config["options"]["format"], "24h");
+        assert_eq!(saved.grid_w, 3.0);
+        // Resetting every screen removes the key again.
+        let adjusted = arrangement(1, &snapshot.load().runtime_config.dashboard_widgets);
+        let mut reset = adjusted.clone();
+        reset.placements.get_mut("1").unwrap().screens = json!({});
+        let response = put(&reset, &adjusted).reply(&routes).await;
+        assert_eq!(response.status(), StatusCode::OK, "{:?}", response.body());
+        let saved = snapshot.load().runtime_config.dashboard_widgets[0].clone();
+        assert!(saved.config.get("screens").is_none());
+        assert_eq!(saved.config["title"], "Clock");
+    }
+    #[tokio::test]
     async fn dashboard_edits_preserve_credentials_extensions_and_reject_stale_writes() {
         let (state, _events) = crate::core::event::tests::test_state();
         let snapshot = state.snapshot.clone();
@@ -287,7 +349,52 @@ struct Placement {
     grid_w: f32,
     grid_h: f32,
     sort_order: i32,
+    /// Phone/tablet/desktop adjustments, stored as the widget's
+    /// `config.screens`. The tablet's size and order are the grid fields.
+    #[serde(default = "empty_screens")]
+    screens: Value,
     revision_token: String,
+}
+fn empty_screens() -> Value {
+    json!({})
+}
+fn screens_of(row: &DashboardWidgetRow) -> Value {
+    row.config
+        .get("screens")
+        .filter(|value| value.is_object())
+        .cloned()
+        .unwrap_or_else(empty_screens)
+}
+/// Checks per-screen adjustments: known screens, sizes within that screen's
+/// columns, and nothing else.
+fn validate_screens(screens: &Value) -> Result<(), String> {
+    let Some(screens) = screens.as_object() else {
+        return Err("Screen adjustments must be an object.".into());
+    };
+    for (screen, placement) in screens {
+        let columns = match screen.as_str() {
+            "phone" => 4.0,
+            "tablet" => 6.0,
+            "desktop" => 12.0,
+            _ => return Err(format!("Unknown screen size '{screen}'.")),
+        };
+        let Some(placement) = placement.as_object() else {
+            return Err(format!("The {screen} adjustment must be an object."));
+        };
+        for (key, value) in placement {
+            let valid = match key.as_str() {
+                "w" => value.as_f64().is_some_and(|w| w > 0.0 && w <= columns),
+                "h" => value.as_f64().is_some_and(|h| h > 0.0 && h <= 64.0),
+                "order" => value.as_u64().is_some_and(|order| order <= i32::MAX as u64),
+                "hidden" => value.is_boolean(),
+                _ => false,
+            };
+            if !valid {
+                return Err(format!("Invalid {screen} adjustment '{key}'."));
+            }
+        }
+    }
+    Ok(())
 }
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct Arrangement {
@@ -312,6 +419,7 @@ fn arrangement(layout_id: i32, widgets: &[DashboardWidgetRow]) -> Arrangement {
                         grid_w: row.grid_w,
                         grid_h: row.grid_h,
                         sort_order: row.sort_order,
+                        screens: screens_of(row),
                         revision_token: token(row),
                     },
                 )
@@ -346,10 +454,20 @@ async fn save_arrangement(
             if !placement.grid_w.is_finite() || !placement.grid_h.is_finite() || placement.grid_w<=0.0 || placement.grid_w>8.0 || placement.grid_h<=0.0 || placement.grid_h>64.0 || placement.grid_x<0 || placement.grid_y<0 || placement.sort_order<0 {
                 return Err(failure(StatusCode::BAD_REQUEST,"Widget dimensions and positions are invalid.",None));
             }
+            if let Err(message) = validate_screens(&placement.screens) {
+                return Err(failure(StatusCode::BAD_REQUEST,&message,None));
+            }
+        }
+        if let Some(row) = state.runtime_config.dashboard_widgets.iter().find(|row| row.layout_id==id && !removed.contains(&row.id) && !row.config.is_object() && value.placements[&row.id.to_string()].screens.as_object().is_some_and(|screens| !screens.is_empty())) {
+            return Err(failure(StatusCode::BAD_REQUEST,&format!("Widget {} has no settings object to store screen adjustments in.", row.id),None));
         }
         let widgets=state.runtime_config.dashboard_widgets.iter().filter(|row|row.layout_id==id && !removed.contains(&row.id)).map(|row| {
             let placement=&value.placements[&row.id.to_string()];
-            DashboardWidgetRow {grid_x:placement.grid_x,grid_y:placement.grid_y,grid_w:placement.grid_w,grid_h:placement.grid_h,sort_order:placement.sort_order,..row.clone()}
+            let mut config=row.config.clone();
+            if let Some(object)=config.as_object_mut() {
+                if placement.screens.as_object().is_some_and(|screens| !screens.is_empty()) {object.insert("screens".into(),placement.screens.clone());} else {object.remove("screens");}
+            }
+            DashboardWidgetRow {grid_x:placement.grid_x,grid_y:placement.grid_y,grid_w:placement.grid_w,grid_h:placement.grid_h,sort_order:placement.sort_order,config,..row.clone()}
         }).collect::<Vec<_>>();
         let available=db::is_db_connected();
         let persistence=config_queries::db_save_dashboard_arrangement(id,&widgets,&value.removed_ids).await;

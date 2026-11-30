@@ -98,13 +98,18 @@
     display: none;
   }
 
+  /* Phone. Widgets carry --dw-* placements for every screen size
+     (getDashboardWidgetScreenStyle); each breakpoint picks its own set. */
   .dashboard-layout-grid {
     grid-template-columns: repeat(16, minmax(0, 1fr));
+    grid-auto-flow: row dense;
   }
 
   .dashboard-layout-item {
-    grid-column: span var(--dashboard-widget-span-mobile) / span
-      var(--dashboard-widget-span-mobile);
+    grid-column: span var(--dw-span-phone, 16) / span var(--dw-span-phone, 16);
+    grid-row: span var(--dw-rows-phone, 4) / span var(--dw-rows-phone, 4);
+    order: var(--dw-order-phone, 0);
+    display: var(--dw-display-phone, block);
   }
 
   @container dashboard-widget (max-width: 22rem) {
@@ -1234,24 +1239,33 @@
 }
 
 @media (min-width: 37.5rem) {
+  /* Tablet: the arrangement as authored, in order. */
   .dashboard-layout-grid {
     grid-template-columns: repeat(24, minmax(0, 1fr));
+    grid-auto-flow: row;
   }
 
   .dashboard-layout-item {
-    grid-column: span var(--dashboard-widget-span-compact) / span
-      var(--dashboard-widget-span-compact);
+    grid-column: span var(--dw-span-tablet, 24) / span var(--dw-span-tablet, 24);
+    grid-row: span var(--dw-rows-tablet, 4) / span var(--dw-rows-tablet, 4);
+    order: var(--dw-order-tablet, 0);
+    display: var(--dw-display-tablet, block);
   }
 }
 
 @media (min-width: 64rem) {
+  /* Desktop: 12 columns, densely packed so smaller widgets fill gaps. */
   .dashboard-layout-grid {
-    grid-template-columns: repeat(32, minmax(0, 1fr));
+    grid-template-columns: repeat(48, minmax(0, 1fr));
+    grid-auto-flow: row dense;
   }
 
   .dashboard-layout-item {
-    grid-column: span var(--dashboard-widget-span-wide) / span
-      var(--dashboard-widget-span-wide);
+    grid-column: span var(--dw-span-desktop, 48) / span
+      var(--dw-span-desktop, 48);
+    grid-row: span var(--dw-rows-desktop, 4) / span var(--dw-rows-desktop, 4);
+    order: var(--dw-order-desktop, 0);
+    display: var(--dw-display-desktop, block);
   }
 }
 
