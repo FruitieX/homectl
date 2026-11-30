@@ -461,6 +461,12 @@ function SensorVisibilityField({
           ]}
         />
       </label>
+      {effectiveMode === 'all' && (
+        <p className="text-xs text-muted-foreground">
+          Shown in the order of the sensor list in Sensors settings. Choose
+          Selected sensors to pick and order them for this widget.
+        </p>
+      )}
       {effectiveMode === 'selected' && (
         <>
           <SearchableMultiPicker
@@ -468,9 +474,11 @@ function SensorVisibilityField({
             value={selected}
             onChange={onChange}
             placeholder="Add sensors…"
+            ordered
           />
           <p className="text-xs text-muted-foreground">
-            {selected.length} selected. An empty selection shows no sensors.
+            {selected.length} selected, shown in this order. An empty selection
+            shows no sensors.
           </p>
         </>
       )}
