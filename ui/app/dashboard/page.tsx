@@ -18,7 +18,7 @@ import { useDashboardDeviceLayout } from '@/hooks/dashboardDeviceLayout';
 import { useIsFullscreen } from '@/hooks/isFullscreen';
 import { useAtomValue } from 'jotai';
 import { fullscreenEdgeToEdgeAtom } from '@/hooks/preferences';
-import { getDashboardWidgetScreenStyle } from '@/lib/dashboard-layout';
+import { getDashboardScreenStyles } from '@/lib/dashboard-layout';
 import { Alert, AlertDescription, AlertTitle } from '@/ui/primitives/alert';
 import { Button } from '@/ui/primitives/button';
 import { confirmDialog } from '@/ui/primitives/confirm-dialog';
@@ -102,6 +102,10 @@ export default function Page() {
           : []),
       ].sort((left, right) => left.position - right.position),
     [hasConfiguredLayout, isEditing, arrangement.widgets, widgets],
+  );
+  const screenStyles = useMemo(
+    () => getDashboardScreenStyles(renderedWidgets),
+    [renderedWidgets],
   );
 
   const dashboardSettingsOverlay =
@@ -234,14 +238,12 @@ export default function Page() {
           className={cn(
             'space-y-8',
             !edgeToEdge && 'mx-auto max-w-[100rem]',
-            !dashboardScrollEnabled && 'flex h-full min-h-0 flex-col',
+            dashboardScrollEnabled
+              ? 'flex min-h-full flex-col'
+              : 'flex h-full min-h-0 flex-col',
           )}
         >
-          <section
-            className={cn(
-              !dashboardScrollEnabled && 'flex min-h-0 flex-1 flex-col',
-            )}
-          >
+          <section className="flex min-h-0 flex-1 flex-col">
             {isEditing ? (
               <DashboardGridEditor
                 variant="inline"
@@ -276,28 +278,29 @@ export default function Page() {
             ) : (
               <div
                 className={cn(
-                  'dashboard-layout-grid grid min-w-0 gap-0',
-                  dashboardScrollEnabled
-                    ? 'auto-rows-[minmax(calc(var(--dashboard-row)/4),auto)]'
-                    : 'min-h-0 flex-1 overflow-hidden',
+                  'dashboard-layout-grid grid min-w-0 flex-1 gap-0',
+                  !dashboardScrollEnabled && 'min-h-0 overflow-hidden',
                 )}
                 style={{
                   margin: edgeToEdge
                     ? 'calc(var(--dashboard-gap) / -2)'
                     : undefined,
+                  // Rows keep at least their set height and grow with their
+                  // content; a dashboard shorter than the screen stretches
+                  // its rows to fill it, a longer one scrolls.
                   gridAutoRows: dashboardScrollEnabled
-                    ? 'minmax(calc(var(--dashboard-row) / 4), auto)'
+                    ? 'minmax(calc(var(--dashboard-row) / 4), 1fr)'
                     : 'minmax(0, 1fr)',
                 }}
               >
-                {renderedWidgets.map((widget) => (
+                {renderedWidgets.map((widget, index) => (
                   <div
                     key={widget.id}
                     className={cn(
                       'dashboard-layout-item min-h-0 min-w-0 *:h-full',
                     )}
                     style={{
-                      ...getDashboardWidgetScreenStyle(widget),
+                      ...screenStyles[index],
                       margin: 'calc(var(--dashboard-gap) / 2)',
                     }}
                   >

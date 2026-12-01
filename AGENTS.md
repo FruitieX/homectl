@@ -393,13 +393,20 @@ in the navigation rail / bottom navigation and the Ctrl+K command palette.
 Dashboard widgets are sized and ordered for the 6-column tablet grid; that is
 the base arrangement. Phones (4 columns, below 600px) and desktops (12 columns,
 from 1024px) derive from it automatically (`resolveDashboardPlacement` in
-`ui/lib/dashboard-layout.ts`): desktops keep each widget's size in columns and
-pack densely, phones pair widgets of half a row and give the rest a full row.
+`ui/lib/dashboard-layout.ts`): desktops keep each widget's size in columns,
+phones pair widgets of half a row and give the rest a full row, and
+`resolveDashboardScreenLayout` then lays both out in rows: widgets sharing a
+row take its tallest height and a row with free columns widens its widgets.
+Rows keep at least their set height and stretch to fill the screen, so a short
+dashboard has no empty space below it and a long one scrolls.
 The dashboard editor's Phone/Tablet/Desktop switch edits one screen size;
 adjustments (size, order, hidden) are stored per widget as `config.screens`
 and travel through the layout arrangement endpoint. The live grid renders all
 three placements as `--dw-*` custom properties and lets media queries choose,
-so no viewport measuring is needed. A browser can also be pinned to a layout
+so no viewport measuring is needed. Tailwind's `hover:` only applies while the
+last pointer input was a mouse (`data-input` on the root,
+`ui/lib/inputModality.ts`), since touch wall displays that report hover keep
+it on the last tapped element. A browser can also be pinned to a layout
 ("Always open this dashboard on this device", local storage).
 
 Settings navigation comes from one ordered catalog

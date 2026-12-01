@@ -246,22 +246,106 @@ export function compactDashboardScreens(
 }
 
 /**
- * Per-screen grid placement as CSS custom properties; the dashboard grid's
- * media queries pick the set for the current screen, so the right layout
- * renders on first paint without measuring the viewport.
+ * Every widget's placement on one screen, in input order. Phone and desktop
+ * lay the automatic arrangement out in rows the way the grid will: widgets
+ * sharing a row take the row's tallest height, and a row that leaves columns
+ * empty widens its widgets to fill them. Sizes adjusted for that screen are
+ * kept as they are. The tablet shows the arrangement as authored.
  */
-export function getDashboardWidgetScreenStyle(widget: PlaceableWidget) {
-  const style: Record<string, string> = {};
-  for (const screen of DASHBOARD_SCREENS) {
-    const placement = resolveDashboardPlacement(widget, screen);
-    style[`--dw-span-${screen}`] = String(
-      getDashboardWidgetGridSpan(placement.width),
+export function resolveDashboardScreenLayout(
+  widgets: PlaceableWidget[],
+  screen: DashboardScreen,
+): ResolvedDashboardPlacement[] {
+  const placements = widgets.map((widget) =>
+    resolveDashboardPlacement(widget, screen),
+  );
+  if (screen === 'tablet') return placements;
+
+  const columns = DASHBOARD_SCREEN_COLUMNS[screen] * DASHBOARD_GRID_PRECISION;
+  const tracks = (unit: number) => getDashboardWidgetGridSpan(unit);
+  const visible = placements
+    .map((placement, index) => ({ placement, index }))
+    .filter(({ placement }) => !placement.hidden)
+    .sort(
+      (left, right) =>
+        left.placement.order - right.placement.order ||
+        left.index - right.index,
     );
-    style[`--dw-rows-${screen}`] = String(
-      getDashboardWidgetGridSpan(placement.height),
-    );
-    style[`--dw-order-${screen}`] = String(placement.order);
-    style[`--dw-display-${screen}`] = placement.hidden ? 'none' : 'block';
+
+  const rows: (typeof visible)[] = [];
+  let used = columns;
+  for (const item of visible) {
+    const width = tracks(item.placement.width);
+    if (used + width > columns) {
+      rows.push([]);
+      used = 0;
+    }
+    rows[rows.length - 1].push(item);
+    used += width;
   }
-  return style;
+
+  for (const row of rows) {
+    const screenOverride = (index: number) =>
+      widgets[index].screens?.[screen] ?? {};
+    const height = Math.max(...row.map(({ placement }) => placement.height));
+    const widths = row.map(({ placement }) => tracks(placement.width));
+    const free = columns - widths.reduce((sum, width) => sum + width, 0);
+    const growable = row
+      .map(({ index }, position) => ({ index, position }))
+      .filter(({ index }) => screenOverride(index).w === undefined);
+    if (free > 0 && growable.length > 0) {
+      const growableWidth = growable.reduce(
+        (sum, { position }) => sum + widths[position],
+        0,
+      );
+      // Share the free tracks by width, rounding by largest remainder.
+      const shares = growable.map(
+        ({ position }) => (free * widths[position]) / growableWidth,
+      );
+      const extra = shares.map(Math.floor);
+      let left = free - extra.reduce((sum, value) => sum + value, 0);
+      for (const rank of shares
+        .map((share, rank) => ({ rank, rest: share - Math.floor(share) }))
+        .sort((a, b) => b.rest - a.rest || a.rank - b.rank)
+        .map(({ rank }) => rank)) {
+        if (left === 0) break;
+        extra[rank] += 1;
+        left -= 1;
+      }
+      growable.forEach(({ position }, rank) => {
+        widths[position] += extra[rank];
+      });
+    }
+    row.forEach(({ placement, index }, position) => {
+      placement.width = widths[position] / DASHBOARD_GRID_PRECISION;
+      if (screenOverride(index).h === undefined) placement.height = height;
+    });
+  }
+  return placements;
+}
+
+/**
+ * Per-screen grid placement as CSS custom properties, one set per widget in
+ * input order; the dashboard grid's media queries pick the set for the
+ * current screen, so the right layout renders on first paint without
+ * measuring the viewport.
+ */
+export function getDashboardScreenStyles(widgets: PlaceableWidget[]) {
+  const styles = widgets.map(() => ({}) as Record<string, string>);
+  for (const screen of DASHBOARD_SCREENS) {
+    resolveDashboardScreenLayout(widgets, screen).forEach(
+      (placement, index) => {
+        const style = styles[index];
+        style[`--dw-span-${screen}`] = String(
+          getDashboardWidgetGridSpan(placement.width),
+        );
+        style[`--dw-rows-${screen}`] = String(
+          getDashboardWidgetGridSpan(placement.height),
+        );
+        style[`--dw-order-${screen}`] = String(placement.order);
+        style[`--dw-display-${screen}`] = placement.hidden ? 'none' : 'block';
+      },
+    );
+  }
+  return styles;
 }

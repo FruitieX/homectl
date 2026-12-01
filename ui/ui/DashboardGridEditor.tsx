@@ -22,7 +22,7 @@ import {
   getDashboardWidgetGridStyle,
   getDashboardScreenForWidth,
   hasDashboardScreenAdjustments,
-  resolveDashboardPlacement,
+  resolveDashboardScreenLayout,
   DASHBOARD_SCREEN_COLUMNS,
   DASHBOARD_SCREENS,
   type DashboardScreen,
@@ -146,8 +146,9 @@ function getAutoLayoutStyle(
 function forScreen(widgets: DashboardWidget[], screen: DashboardScreen) {
   const visible: ScreenWidget[] = [];
   const hidden: DashboardWidget[] = [];
-  for (const widget of widgets) {
-    const placement = resolveDashboardPlacement(widget, screen);
+  const ordered = sortWidgets(widgets);
+  resolveDashboardScreenLayout(ordered, screen).forEach((placement, index) => {
+    const widget = ordered[index];
     if (placement.hidden) hidden.push(widget);
     else
       visible.push({
@@ -157,7 +158,7 @@ function forScreen(widgets: DashboardWidget[], screen: DashboardScreen) {
         position: placement.order,
         adjusted: screen !== 'tablet' && placement.adjusted,
       });
-  }
+  });
   return { visible: sortWidgets(visible), hidden };
 }
 
@@ -656,7 +657,7 @@ export function DashboardGridEditor({
             )}
             style={{
               gridTemplateColumns: `repeat(${previewColumns * DASHBOARD_GRID_PRECISION}, minmax(0, 1fr))`,
-              gridAutoFlow: screen === 'tablet' ? 'row' : 'row dense',
+              gridAutoFlow: 'row',
               gridAutoRows:
                 isInline && dashboardScrollEnabled
                   ? 'minmax(calc(var(--dashboard-row) / 4), auto)'
