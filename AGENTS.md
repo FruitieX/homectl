@@ -397,8 +397,10 @@ from 1024px) derive from it automatically (`resolveDashboardPlacement` in
 phones pair widgets of half a row and give the rest a full row, and
 `resolveDashboardScreenLayout` then lays both out in rows: widgets sharing a
 row take its tallest height and a row with free columns widens its widgets.
-Rows keep at least their set height and stretch to fill the screen, so a short
-dashboard has no empty space below it and a long one scrolls.
+Rows have their set height and the dashboard scrolls, unless the browser is
+set to fit its screen (`useDashboardScroll`, the "Fit the dashboard to this
+device's screen" option on a dashboard's settings page, for wall displays):
+then rows stretch or shrink to fill the screen exactly.
 The dashboard editor's Phone/Tablet/Desktop switch edits one screen size;
 adjustments (size, order, hidden) are stored per widget as `config.screens`
 and travel through the layout arrangement endpoint. The live grid renders all

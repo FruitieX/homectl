@@ -17,6 +17,7 @@ import {
 import { ConfigPageHeader } from '../page-header';
 import { EditorPreferences } from './EditorPreferences';
 import { useDashboardDeviceLayout } from '@/hooks/dashboardDeviceLayout';
+import { useDashboardScroll } from '@/hooks/dashboardScroll';
 import {
   useDashboardConfig,
   widgetTitle,
@@ -29,6 +30,7 @@ export default function DashboardLayoutEditor() {
     navigate = useNavigate();
   const [error, setError] = useState('');
   const [deviceLayout, setDeviceLayout] = useDashboardDeviceLayout();
+  const [scrollEnabled, setScrollEnabled] = useDashboardScroll();
   const initial = useMemo<DashboardLayoutRow>(
     () => ({ id: 0, name: '', is_default: false }),
     [],
@@ -181,6 +183,22 @@ export default function DashboardLayoutEditor() {
                   different widgets. Phones, tablets and desktops can already
                   arrange the same dashboard differently in the dashboard
                   editor.
+                </p>
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!scrollEnabled}
+                    onChange={(event) =>
+                      setScrollEnabled(!event.target.checked)
+                    }
+                  />
+                  Fit the dashboard to this device&apos;s screen
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  For wall displays: widgets stretch or shrink so the whole
+                  dashboard fills the screen without scrolling. Saved in this
+                  browser right away and applies to any dashboard it opens.
+                  Elsewhere the dashboard scrolls.
                 </p>
               </>
             )}
