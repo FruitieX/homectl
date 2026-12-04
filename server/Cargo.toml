@@ -107,7 +107,7 @@ tokio = { version = "=1.54.1", features = ["test-util"] }
 reqwest = { version = "=0.13.5", features = ["blocking", "json"] }
 warp = { version = "=0.4.3", features = ["test"] }
 testcontainers = { version = "=0.28.0", features = ["blocking"] }
-which = "=8.0.6"
+which = "=8.0.7"
 
 [[test]]
 name = "integration"
