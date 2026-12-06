@@ -35,7 +35,7 @@ palette = { version = "=0.7.7", features = ["serializing"] }
 async-trait = "=0.1.92"
 rand = "=0.10.4"
 ring = "=0.17.14"
-warp = { version = "=0.4.3", features = ["server", "websocket", "multipart"] }
+warp = { version = "=0.4.4", features = ["server", "websocket", "multipart"] }
 serde_path_to_error = "=0.1.20"
 tokio = { version = "=1.54.1", features = ["full"] }
 futures-util = "=0.3.34"
@@ -105,7 +105,7 @@ http-body-util = "=0.1.5"
 datatest-stable = "=0.3.3"
 tokio = { version = "=1.54.1", features = ["test-util"] }
 reqwest = { version = "=0.13.5", features = ["blocking", "json"] }
-warp = { version = "=0.4.3", features = ["test"] }
+warp = { version = "=0.4.4", features = ["test"] }
 testcontainers = { version = "=0.28.0", features = ["blocking"] }
 which = "=8.0.7"
 
