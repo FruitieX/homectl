@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LoaderCircle, Plus, Square, Trash2 } from 'lucide-react';
+import { LoaderCircle, Plus, Square, Trash2, Unplug } from 'lucide-react';
 import type { UserTimerDefinition } from '@/bindings/UserTimerDefinition';
 import type { UserTimerEntry } from '@/bindings/UserTimerEntry';
 import type { UserTimers } from '@/bindings/UserTimers';
 import {
   type DashboardWidget,
+  getDashboardWidgetOptionNumber,
   getDashboardWidgetOptionString,
 } from '@/hooks/useDashboard';
 import { useLiveDeviceControls } from '@/hooks/useLiveDeviceControls';
@@ -13,6 +14,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { useUserTimers } from '@/hooks/useUserTimers';
 import { useDevicesState } from '@/hooks/websocket';
 import { cn } from '@/lib/cn';
+import { NO_DRAW_WATTS, noPowerDraw, rawNumber } from '@/lib/devicePower';
 import { createUuid } from '@/lib/uuid';
 import { Button } from '@/ui/primitives/button';
 import { Input } from '@/ui/primitives/input';
@@ -78,6 +80,35 @@ function nextUp(timers: UserTimerEntry[]) {
     : `Ready ${clock(r.finish_ms)} · starts ${clock(r.next_start_ms!)}`;
 }
 
+/**
+ * Whether the switched-on device has drawn no power for a few minutes (a car
+ * heater whose cable is not plugged in), from the widget's power reading.
+ */
+function useNoPowerDraw(
+  on: boolean,
+  watts: number | undefined,
+  switchedOnAt: number | undefined,
+) {
+  const drawing = !on || watts === undefined || watts >= NO_DRAW_WATTS;
+  // When the device was last seen off or drawing power on this page.
+  const [lastDrawing, setLastDrawing] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (drawing) setLastDrawing(Date.now());
+  }, [drawing, watts]);
+  useEffect(() => {
+    if (drawing) return;
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [drawing]);
+  return noPowerDraw({
+    on,
+    watts,
+    since: Math.max(lastDrawing, switchedOnAt ?? 0),
+    now,
+  });
+}
+
 export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
   const deviceKey = getDashboardWidgetOptionString(widget, 'deviceKey', '');
   const devices = useDevicesState();
@@ -98,6 +129,17 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
   const controllable =
     device && 'Controllable' in device.data ? device.data.Controllable : null;
   const on = !!controllable?.state.power;
+  const powerField = getDashboardWidgetOptionString(widget, 'powerField', '');
+  const rawPower = powerField ? rawNumber(device?.raw, powerField) : undefined;
+  const watts =
+    rawPower === undefined
+      ? undefined
+      : rawPower * getDashboardWidgetOptionNumber(widget, 'powerScale', 1);
+  const unplugged = useNoPowerDraw(
+    on,
+    watts,
+    on ? controllable?.requested_at_ms : undefined,
+  );
   const icon = timers[0]?.definition.icon ?? 'plug';
   const title = widget.title || device?.name || 'Device';
 
@@ -128,20 +170,30 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
           setOpen(true);
         }}
         disabled={!controllable}
-        aria-label={`${title}: ${on ? 'on' : 'off'}. Tap to turn ${on ? 'off' : 'on'}, hold for timers.`}
+        aria-label={`${title}: ${on ? 'on' : 'off'}${unplugged ? ', drawing no power' : ''}. Tap to turn ${on ? 'off' : 'on'}, hold for timers.`}
         className={cn(
           'flex h-full min-h-0 w-full select-none items-center gap-3 p-4 text-left transition-colors',
-          on ? 'bg-primary/15' : 'hover:bg-muted/50',
+          unplugged
+            ? 'bg-warning/15'
+            : on
+              ? 'bg-primary/15'
+              : 'hover:bg-muted/50',
         )}
       >
         <span
           className={cn(
             'flex size-12 shrink-0 items-center justify-center rounded-full',
-            on ? 'bg-primary text-primary-foreground' : 'bg-muted',
+            unplugged
+              ? 'bg-warning text-black'
+              : on
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted',
           )}
         >
           {pending ? (
             <LoaderCircle className="size-6 animate-spin" />
+          ) : unplugged ? (
+            <Unplug className="size-6" />
           ) : (
             <TimerIcon name={icon} className="size-6" />
           )}
@@ -151,10 +203,20 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
           <span className="block truncate text-sm">
             {!device ? 'Unavailable' : on ? 'On' : 'Off'}
             {temperature !== undefined && ` · ${temperature} °C`}
+            {on &&
+              watts !== undefined &&
+              !unplugged &&
+              ` · ${Math.round(watts)} W`}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {api.isPending ? 'Loading timers…' : nextUp(timers)}
-          </span>
+          {unplugged ? (
+            <span className="block truncate text-xs font-medium text-warning">
+              No power draw · is the cable plugged in?
+            </span>
+          ) : (
+            <span className="block truncate text-xs text-muted-foreground">
+              {api.isPending ? 'Loading timers…' : nextUp(timers)}
+            </span>
+          )}
         </span>
       </button>
       {open && (

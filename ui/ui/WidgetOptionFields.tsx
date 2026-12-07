@@ -1,5 +1,10 @@
 import { useUserTimers } from '@/hooks/useUserTimers';
 import { numericReadings } from '@/ui/timers/TemperatureFields';
+import {
+  NO_DRAW_GRACE_MS,
+  NO_DRAW_WATTS,
+  numericRawFields,
+} from '@/lib/devicePower';
 import { Link } from 'react-router-dom';
 import { useSensorData } from '@/hooks/influxdb';
 import { useSensorCatalog } from '@/hooks/sensorCatalog';
@@ -1035,6 +1040,13 @@ function DeviceTimersOptions({
     typeof options.sensorKey === 'string' ? options.sensorKey : '';
   const reading =
     typeof options.sensorReading === 'string' ? options.sensorReading : '';
+  const powerField =
+    typeof options.powerField === 'string' ? options.powerField : '';
+  const powerFields = numericRawFields(
+    api.devices.find(
+      (device) => `${device.integration_id}/${device.id}` === deviceKey,
+    )?.raw,
+  );
   const sensors = api.devices.flatMap((device) =>
     Object.keys(numericReadings(device)).map((name) => ({
       value: `${device.integration_id}/${device.id}|${name}`,
@@ -1070,6 +1082,39 @@ function DeviceTimersOptions({
           placeholder="The timers' temperature sensor"
         />
       </ConfigField>
+      <ConfigField label="Power draw">
+        <SearchablePicker
+          ariaLabel="Power draw"
+          value={powerField}
+          options={powerFields.map(({ pointer, value }) => ({
+            value: pointer,
+            label: `${pointer} (now ${value})`,
+          }))}
+          onChange={(value) => onChange('powerField', value)}
+          placeholder="Not shown"
+        />
+      </ConfigField>
+      <ConfigField label="Watts per unit">
+        <Input
+          aria-label="Watts per unit"
+          type="number"
+          step="any"
+          min={0}
+          value={String(options.powerScale ?? 1)}
+          onChange={(event) =>
+            onChange(
+              'powerScale',
+              event.target.value === '' ? 1 : Number(event.target.value),
+            )
+          }
+        />
+      </ConfigField>
+      <ConfigHelpPanel>
+        With a power draw reading, the tile warns when the device has been on
+        for {NO_DRAW_GRACE_MS / 60_000} minutes drawing under {NO_DRAW_WATTS} W,
+        such as a car heater whose cable is not plugged in. A Tuya plug reports
+        tenths of a watt in field 19: choose /raw/19 and 0.1 watts per unit.
+      </ConfigHelpPanel>
       <ConfigHelpPanel>
         Tap the widget to switch the device on or off. Hold it (or right-click)
         to edit the device&apos;s ready-by times, including a target
