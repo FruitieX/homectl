@@ -76,8 +76,8 @@ async function completed(child, name, timeout = 180000) {
     });
   });
 }
-async function ready(url, child) {
-  for (let i = 0; i < 150; i++) {
+async function ready(url, child, attempts = 150) {
+  for (let i = 0; i < attempts; i++) {
     if (child.exitCode !== null || child.signalCode !== null)
       throw Error(`Service exited before ${url} was ready`);
     try {
@@ -143,7 +143,8 @@ try {
     `--remote-debugging-port=${cdpPort}`,
     'about:blank',
   ]);
-  await ready(`http://127.0.0.1:${cdpPort}/json/version`, chrome);
+  // A cold Chromium start on shared CI runners can take well over 15 s.
+  await ready(`http://127.0.0.1:${cdpPort}/json/version`, chrome, 600);
   for (const [width, height] of [
     [1440, 1000],
     [390, 844],
