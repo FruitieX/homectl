@@ -2,7 +2,7 @@ FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334
 
 RUN apk add --no-cache pango-dev g++ make jpeg-dev giflib-dev librsvg-dev
 # Node 25+ no longer bundles corepack; keep pnpm in step with CI.
-RUN npm install --global pnpm@12.16.1
+RUN npm install --global pnpm@12.26.0
 
 WORKDIR /app/ui
 
@@ -16,7 +16,7 @@ RUN VITE_GIT_COMMIT="$VITE_GIT_COMMIT" VITE_BUILD_DATE="$VITE_BUILD_DATE" pnpm b
 
 # The workspace dependencies declare rust-version 1.94 (sea-orm 2, sqlx 0.9), so
 # the image toolchain must not trail the flake's.
-FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS server-builder
+FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS server-builder
 
 WORKDIR /app
 
