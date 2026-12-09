@@ -445,6 +445,20 @@ the floorplan editor API's grid and image metadata; only stored images are fetch
 using their revision. Failed catalog/grid reads retry in the background so wall
 dashboards recover without a focus event or reload.
 
+The floorplan (`ui/app/map/Viewport.tsx`) has one selection rule: a tap opens
+a light or a room, a hold adds a light (or a room's lights) to a selection, and
+while a selection is active taps add or remove lights. Ctrl/Shift-click also
+adds; a room tap is ignored while selecting because rooms fill the floor. The
+map shows the selection as a pill with Done, and holding a light never opens
+the radial control. One light, a selection and a room all use the same controls
+(`DeviceQuickControls`): power, brightness and `LightColorControl`, the only
+color picker in the panels. It offers white and color swatches, "Any color"
+(one wheel plus temperature) and the colors other lights are showing, and
+sends each light the form of a color it supports (`ui/lib/lightColor.ts`).
+Less used controls (a light's scenes, effects, the image palette, timers and
+settings links) sit under `MoreSection`. The radial hold control
+(`LightQuickPopover`) remains on device rows.
+
 Room conditions match temperature/humidity history to nested-resolved room members
 by the full `integration_id/device_id` key. Generic numeric sensors have no unit,
 so their names/values are never used to infer temperature or humidity. Conditions

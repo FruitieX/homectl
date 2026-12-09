@@ -20,7 +20,10 @@ import { configItemHref } from '@/lib/configItemHref';
 import { isDeviceReadOnly } from '@/lib/deviceCapabilities';
 import { DeviceQuickControls } from '@/ui/DeviceControls';
 import { DeviceReportStatus } from '@/ui/DeviceReportStatus';
-import { LiveStatePreview, devicePreviewState } from '@/ui/LiveStatePreview';
+import { DeviceEffectControls } from '@/ui/DeviceEffectControls';
+import { ImagePalette } from '@/ui/ImagePalette';
+import { MoreSection } from '@/ui/MoreSection';
+import { lightColorTargets } from '@/lib/lightColor';
 import { SceneList } from 'app/groups/[id]/SceneList';
 import { ResponsiveOverlay } from '@/ui/primitives/responsive-overlay';
 import { Button } from '@/ui/primitives/button';
@@ -41,7 +44,7 @@ export function ColorPickerModal() {
     overrides.map((row) => [row.device_key, row.display_name]),
   );
   const capture = useSaveSceneModalState();
-  const [selectedDeviceKeys, setSelectedDevices] = useSelectedDevices();
+  const [, setSelectedDevices] = useSelectedDevices();
   const [showAll, setShowAll] = useState(false);
   const [overridePending, setOverridePending] = useState<boolean | null>(null);
   const [overrideError, setOverrideError] = useState('');
@@ -64,14 +67,15 @@ export function ColorPickerModal() {
       keys.every((key) => modal.state.includes(key))
     );
   });
-  const title = selecting
-    ? `${selectedDeviceKeys.length} selected`
-    : (activeGroup?.[1]?.name ??
-      (modal.state.length === 1
-        ? selected[0]
-          ? getDeviceDisplayLabel(selected[0], names)
-          : 'Unavailable device'
-        : `${modal.state.length} devices`));
+  const title =
+    activeGroup?.[1]?.name ??
+    (modal.state.length === 1
+      ? selected[0]
+        ? getDeviceDisplayLabel(selected[0], names)
+        : 'Unavailable device'
+      : selected.every((device) => 'Controllable' in device.data)
+        ? `${modal.state.length} lights`
+        : `${modal.state.length} devices`);
   const withScenes = writable.filter(
     (d) =>
       'Controllable' in d.data &&
@@ -134,41 +138,25 @@ export function ColorPickerModal() {
     }
     modal.setOpen(false);
   };
+  const captureScene = () => {
+    if (!selecting) {
+      setSelectedDevices(modal.state);
+      modal.setOpen(false);
+    }
+    capture.setOpen(true);
+  };
+  const lights = selected.filter((device) => 'Controllable' in device.data);
+  const noun = lights.length === selected.length ? 'light' : 'device';
   return (
     <ResponsiveOverlay
       open={modal.open}
       onOpenChange={(open) => (open ? modal.setOpen(true) : close())}
       title={title}
-      headerActions={
-        selecting ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!writable.length}
-            onClick={() => capture.setOpen(true)}
-          >
-            Save scene
-          </Button>
-        ) : undefined
-      }
       desktopPresentation={modal.presentation}
       className="max-w-2xl"
-      description={`${modal.state.length} selected ${modal.state.length === 1 ? 'device' : 'devices'}. Controls apply immediately.`}
+      description={`${modal.state.length} selected ${modal.state.length === 1 ? noun : `${noun}s`}. Controls apply immediately.`}
     >
       <div className="space-y-4 px-3 pb-3 md:px-0 md:pb-0">
-        <div className="flex items-center gap-3">
-          <LiveStatePreview
-            states={modal.state.map((key) =>
-              devices?.[key] ? devicePreviewState(devices[key]!) : undefined,
-            )}
-          />
-          <span className="flex-1 text-xs text-muted-foreground">
-            {persisted.length
-              ? `Scene autosave on for ${persisted.length} devices. Changes update their scene overrides.`
-              : 'Manual changes leave saved scene targets unchanged.'}
-          </span>
-          <DeviceReportStatus devices={selected} />
-        </div>
         {!connected && (
           <p role="status" className="text-sm text-destructive">
             Disconnected. Controls will be available when the connection
@@ -181,142 +169,158 @@ export function ColorPickerModal() {
             unavailable.
           </p>
         )}
-        {initialSelection.current.length > 1 && (
-          <label className="block text-xs text-muted-foreground">
-            Apply controls to
-            <SettingsSelect
-              aria-label="Apply controls to"
-              className="mt-1"
-              value={
-                modal.state.length === 1
-                  ? 'device:' + modal.state[0]
-                  : 'selection'
-              }
-              onValueChange={(value) =>
-                modal.setState(
-                  value === 'selection'
-                    ? initialSelection.current
-                    : [value.slice(7)],
-                )
-              }
-              options={[
-                {
-                  value: 'selection',
-                  label: `All ${initialSelection.current.length} selected devices`,
-                },
-                ...initialSelection.current.map((key) => ({
-                  value: 'device:' + key,
-                  label: devices?.[key]
-                    ? getDeviceDisplayLabel(devices[key]!, names)
-                    : key + ' · unavailable',
-                })),
-              ]}
-            />
-          </label>
+        <DeviceQuickControls
+          key={modal.state.join(',')}
+          devices={selected}
+          status={<DeviceReportStatus devices={selected} />}
+        />
+        {modal.presentation === 'floorplan' && (
+          <p className="text-xs text-muted-foreground" data-selection-hint>
+            {selecting
+              ? 'Tap lights to add or remove them. Hold a room to add all of its lights.'
+              : 'Hold another light to adjust it together with this one.'}
+          </p>
         )}
-        <DeviceQuickControls key={modal.state.join(',')} devices={selected} />
-        <section
-          className="space-y-2 border-t border-border pt-3"
-          aria-label="Scenes for selection"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Scenes</h3>
-            {!selecting && (
+        <MoreSection>
+          {initialSelection.current.length > 1 && !selecting && (
+            <label className="block text-xs text-muted-foreground">
+              Apply controls to
+              <SettingsSelect
+                aria-label="Apply controls to"
+                className="mt-1"
+                value={
+                  modal.state.length === 1
+                    ? 'device:' + modal.state[0]
+                    : 'selection'
+                }
+                onValueChange={(value) =>
+                  modal.setState(
+                    value === 'selection'
+                      ? initialSelection.current
+                      : [value.slice(7)],
+                  )
+                }
+                options={[
+                  {
+                    value: 'selection',
+                    label: `All ${initialSelection.current.length} selected devices`,
+                  },
+                  ...initialSelection.current.map((key) => ({
+                    value: 'device:' + key,
+                    label: devices?.[key]
+                      ? getDeviceDisplayLabel(devices[key]!, names)
+                      : key + ' · unavailable',
+                  })),
+                ]}
+              />
+            </label>
+          )}
+          <section className="space-y-2" aria-label="Scenes for selection">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Scenes</h3>
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={!writable.length}
-                onClick={() => {
-                  setSelectedDevices(modal.state);
-                  modal.setOpen(false);
-                  capture.setOpen(true);
-                }}
+                onClick={captureScene}
               >
-                Capture scene
+                Save as scene
               </Button>
-            )}
-          </div>
-          <SceneList deviceKeys={modal.state} showAll={showAll} compact />
-          <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showAll}
-              onChange={(e) => setShowAll(e.target.checked)}
-            />
-            Include hidden scenes
-          </label>
-          {withScenes.length > 0 && (
-            <label className="flex min-h-11 items-center gap-2 text-sm">
+            </div>
+            <SceneList deviceKeys={modal.state} showAll={showAll} compact />
+            <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
               <input
                 type="checkbox"
-                checked={allPersist}
-                disabled={!connected || overridePending !== null}
-                onChange={toggleAutosave}
+                checked={showAll}
+                onChange={(e) => setShowAll(e.target.checked)}
               />
-              Scene autosave
-              {overridePending !== null
-                ? ' · Updating…'
-                : persisted.length && !allPersist
-                  ? ' · Mixed'
-                  : ''}
+              Include hidden scenes
             </label>
+            {withScenes.length > 0 && (
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allPersist}
+                  disabled={!connected || overridePending !== null}
+                  onChange={toggleAutosave}
+                />
+                Scene autosave
+                {overridePending !== null
+                  ? ' · Updating…'
+                  : persisted.length && !allPersist
+                    ? ' · Mixed'
+                    : ''}
+              </label>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {persisted.length
+                ? `Scene autosave is on for ${persisted.length} ${persisted.length === 1 ? 'device' : 'devices'}: changes here update their scene.`
+                : 'Changes here leave saved scenes as they are.'}
+            </p>
+            {overrideError && (
+              <p role="alert" className="text-xs text-destructive">
+                {overrideError}
+              </p>
+            )}
+          </section>
+          <DeviceEffectControls devices={selected} connected={connected} />
+          {lightColorTargets(selected).chromatic.length > 0 && (
+            <MoreSection label="Colors from an image">
+              <ImagePalette devices={selected} connected={connected} />
+            </MoreSection>
           )}
-          {overrideError && (
-            <p role="alert" className="text-xs text-destructive">
-              {overrideError}
+          <div className="flex flex-col text-sm">
+            {(timers.data?.timers ?? [])
+              .filter((t) =>
+                [t.definition.action, t.definition.finish_action].some(
+                  (a) =>
+                    a?.kind === 'device' && modal.state.includes(a.device_key),
+                ),
+              )
+              .map((t) => (
+                <Link
+                  key={t.definition.id}
+                  to={`/config/timers?timer=${encodeURIComponent(t.definition.id)}`}
+                  onClick={close}
+                  className="flex min-h-11 items-center text-primary underline"
+                >
+                  Timer · {t.definition.name}
+                </Link>
+              ))}
+            {modal.state.length === 1 && (
+              <Link
+                to={`/config/timers?device=${encodeURIComponent(modal.state[0])}`}
+                onClick={close}
+                className="flex min-h-11 items-center text-primary underline"
+              >
+                Schedule a timer
+              </Link>
+            )}
+            {modal.state.length === 1 && (
+              <Link
+                className="flex min-h-11 items-center text-primary underline"
+                to={configItemHref('device', modal.state[0])}
+                onClick={close}
+              >
+                Device settings
+              </Link>
+            )}
+            {activeGroup && (
+              <Link
+                className="flex min-h-11 items-center text-primary underline"
+                to={`/groups/${encodeURIComponent(activeGroup[0])}`}
+                onClick={close}
+              >
+                Room controls
+              </Link>
+            )}
+          </div>
+          {advanced && (
+            <p className="break-all font-mono text-[10px] text-muted-foreground">
+              {modal.state.join(' · ')}
             </p>
           )}
-        </section>
-        {(timers.data?.timers ?? [])
-          .filter((t) =>
-            [t.definition.action, t.definition.finish_action].some(
-              (a) => a?.kind === 'device' && modal.state.includes(a.device_key),
-            ),
-          )
-          .map((t) => (
-            <Link
-              key={t.definition.id}
-              to={`/config/timers?timer=${encodeURIComponent(t.definition.id)}`}
-              onClick={close}
-              className="flex min-h-11 items-center text-sm text-primary underline"
-            >
-              Timer · {t.definition.name}
-            </Link>
-          ))}
-        <div className="flex flex-wrap gap-3 text-sm">
-          {modal.state.length === 1 && (
-            <Link
-              to={`/config/timers?device=${encodeURIComponent(modal.state[0])}`}
-              onClick={close}
-              className="text-primary underline"
-            >
-              Schedule a timer
-            </Link>
-          )}
-          {modal.state.length === 1 && (
-            <Link
-              className="text-primary underline"
-              to={configItemHref('device', modal.state[0])}
-              onClick={close}
-            >
-              Device settings
-            </Link>
-          )}
-          {activeGroup && (
-            <Link
-              className="text-primary underline"
-              to={`/groups/${encodeURIComponent(activeGroup[0])}`}
-              onClick={close}
-            >
-              Room controls
-            </Link>
-          )}
-        </div>
-        {advanced && (
-          <p className="break-all font-mono text-[10px] text-muted-foreground">
-            {modal.state.join(' · ')}
-          </p>
-        )}
+        </MoreSection>
       </div>
     </ResponsiveOverlay>
   );

@@ -1,13 +1,17 @@
 import { Link } from 'react-router-dom';
-import { MousePointer2 } from 'lucide-react';
 import { Button } from '@/ui/primitives/button';
-import { useDevicesState, useGroupsState } from '@/hooks/websocket';
+import {
+  useConnectionStatus,
+  useDevicesState,
+  useGroupsState,
+} from '@/hooks/websocket';
 import { useDeviceDisplayNames } from '@/hooks/useConfig';
 import { resolveGroupDeviceKeys } from '@/lib/group-floorplan-preview';
 import { configItemHref } from '@/lib/configItemHref';
 import { DeviceQuickControls, DeviceRow } from '@/ui/DeviceControls';
 import { LiveSensorRow } from '@/ui/LiveSensorRow';
-import { LiveStatePreview, devicePreviewState } from '@/ui/LiveStatePreview';
+import { DeviceEffectControls } from '@/ui/DeviceEffectControls';
+import { MoreSection } from '@/ui/MoreSection';
 import { LiveAttention } from '@/ui/LiveAttention';
 import { FloorplanInspector } from '@/ui/FloorplanInspector';
 import { SceneList } from './[id]/SceneList';
@@ -24,6 +28,7 @@ export function GroupPanel({
 }) {
   const groups = useGroupsState(),
     state = useDevicesState();
+  const connected = useConnectionStatus() === 'connected';
   const { data: overrides } = useDeviceDisplayNames();
   const names = Object.fromEntries(
     overrides.map((row) => [row.device_key, row.display_name]),
@@ -36,57 +41,18 @@ export function GroupPanel({
   return (
     <FloorplanInspector title={group.name} onClose={onClose}>
       <div className="space-y-4 px-3 pb-3 md:px-0 md:pb-0">
-        <div className="flex items-center gap-3">
-          <LiveStatePreview
-            states={[
-              ...controls.map(devicePreviewState),
-              ...keys.filter((key) => !state?.[key]).map(() => undefined),
-            ]}
-          />
-          <span className="text-xs text-muted-foreground">
-            {devices.length} devices
-            {keys.length > devices.length
-              ? ` · ${keys.length - devices.length} unavailable`
-              : ''}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          {onSelect && controls.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                onSelect(
-                  controls.map(
-                    (device) => `${device.integration_id}/${device.id}`,
-                  ),
-                )
-              }
-            >
-              <MousePointer2 className="size-4" /> Select devices
-            </Button>
-          )}
-          <Link
-            className="text-primary underline"
-            to={`/groups/${encodeURIComponent(groupId)}`}
-            onClick={onClose}
-          >
-            Room details
-          </Link>
-          <Link
-            className="text-primary underline"
-            to={configItemHref('group', groupId)}
-            onClick={onClose}
-          >
-            Room settings
-          </Link>
-        </div>
+        {keys.length > devices.length && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {keys.length - devices.length} of {keys.length} devices unavailable.
+          </p>
+        )}
         <LiveAttention deviceKeys={keys} />
-        <DeviceQuickControls key={groupId} devices={controls} />
-        <section className="space-y-2 border-t border-border pt-3">
-          <h3 className="text-sm font-semibold">Scenes</h3>
-          <SceneList deviceKeys={keys} compact />
-        </section>
+        <DeviceQuickControls key={groupId} devices={controls}>
+          <section className="space-y-2">
+            <h3 className="text-sm">Scenes</h3>
+            <SceneList deviceKeys={keys} compact />
+          </section>
+        </DeviceQuickControls>
         <section className="space-y-2 border-t border-border pt-3">
           <h3 className="text-sm font-semibold">Devices</h3>
           {keys.map((key) => {
@@ -118,6 +84,40 @@ export function GroupPanel({
             </p>
           )}
         </section>
+        <MoreSection>
+          <DeviceEffectControls devices={controls} connected={connected} />
+          {onSelect && controls.length > 1 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onSelect(
+                  controls.map(
+                    (device) => `${device.integration_id}/${device.id}`,
+                  ),
+                )
+              }
+            >
+              Choose which lights to adjust
+            </Button>
+          )}
+          <div className="flex flex-col text-sm">
+            <Link
+              className="flex min-h-11 items-center text-primary underline"
+              to={`/groups/${encodeURIComponent(groupId)}`}
+              onClick={onClose}
+            >
+              Room details
+            </Link>
+            <Link
+              className="flex min-h-11 items-center text-primary underline"
+              to={configItemHref('group', groupId)}
+              onClick={onClose}
+            >
+              Room settings
+            </Link>
+          </div>
+        </MoreSection>
       </div>
     </FloorplanInspector>
   );

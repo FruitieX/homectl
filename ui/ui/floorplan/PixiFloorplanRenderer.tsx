@@ -53,6 +53,8 @@ interface PixiFloorplanRendererProps {
   onSensorHold?: (deviceKey: string, hold: LightHold) => void;
   onGroupPress?: (groupId: string) => void;
   onGroupLongPress?: (groupId: string) => void;
+  /** A tap that landed on no light, sensor or room. */
+  onBackgroundPress?: () => void;
   onUnavailable?: () => void;
   /** The WebGL context was lost; the owner can remount to recover. */
   onContextLost?: () => void;
@@ -67,6 +69,7 @@ interface RendererHandlers {
   onSensorHold?: (deviceKey: string, hold: LightHold) => void;
   onGroupPress?: (groupId: string) => void;
   onGroupLongPress?: (groupId: string) => void;
+  onBackgroundPress?: () => void;
   onUnavailable?: () => void;
   onContextLost?: () => void;
 }
@@ -1408,6 +1411,7 @@ export function PixiFloorplanRenderer({
   onSensorHold,
   onGroupPress,
   onGroupLongPress,
+  onBackgroundPress,
   onUnavailable,
   onContextLost,
   className,
@@ -1433,6 +1437,7 @@ export function PixiFloorplanRenderer({
     onSensorHold,
     onGroupPress,
     onGroupLongPress,
+    onBackgroundPress,
     onUnavailable,
     onContextLost,
   });
@@ -1489,6 +1494,7 @@ export function PixiFloorplanRenderer({
       onSensorHold,
       onGroupPress,
       onGroupLongPress,
+      onBackgroundPress,
       onUnavailable,
       onContextLost,
     };
@@ -1501,6 +1507,7 @@ export function PixiFloorplanRenderer({
     onDevicePress,
     onDeviceLongPress,
     onDeviceHold,
+    onBackgroundPress,
     onGroupLongPress,
     onGroupPress,
     onSensorPress,
@@ -1708,16 +1715,10 @@ export function PixiFloorplanRenderer({
         return;
       }
 
-      // A held light belongs to the radial control until release. Panning
-      // still starts normally when movement occurs before the hold threshold.
-      if (
-        activeGesture.longPressFired &&
-        ((activeGesture.target?.type === 'device' &&
-          handlersRef.current.onDeviceHold) ||
-          (activeGesture.target?.type === 'sensor' &&
-            handlersRef.current.onSensorHold))
-      )
-        return;
+      // A hold that fired has done its work (a quick control or a selection);
+      // the rest of that gesture must not also drag the map. Panning still
+      // starts normally when movement occurs before the hold threshold.
+      if (activeGesture.longPressFired) return;
       const deltaX = point.x - activeGesture.last.x;
       const deltaY = point.y - activeGesture.last.y;
       const movedDistance = distance(activeGesture.start, point);
@@ -1781,10 +1782,16 @@ export function PixiFloorplanRenderer({
         !dismissedPopover &&
         event.type !== 'pointercancel' &&
         !activeGesture.moved &&
-        !activeGesture.longPressFired &&
-        activeGesture.target
+        !activeGesture.longPressFired
       ) {
-        invokePress(activeGesture.target, handlersRef.current, event.ctrlKey);
+        if (activeGesture.target)
+          invokePress(
+            activeGesture.target,
+            handlersRef.current,
+            // Any of the usual "add to selection" keys.
+            event.ctrlKey || event.metaKey || event.shiftKey,
+          );
+        else handlersRef.current.onBackgroundPress?.();
       }
 
       activeGestureRef.current = null;

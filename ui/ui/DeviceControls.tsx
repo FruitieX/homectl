@@ -1,5 +1,5 @@
-import { DeviceColorTabs, colorToDeviceHs } from '@/ui/DeviceColorTabs';
-import { DeviceEffectControls } from '@/ui/DeviceEffectControls';
+import { LightColorControl } from '@/ui/LightColorControl';
+import { LiveStatePreview, devicePreviewState } from '@/ui/LiveStatePreview';
 import {
   isDeviceReadOnly,
   supportsDeviceBrightness,
@@ -186,11 +186,16 @@ export function DevicePowerToggle({
 export function DeviceQuickControls({
   devices,
   compact = false,
-  showColorTabs = true,
+  status: statusSlot,
+  children,
 }: {
   devices: Device[];
+  /** Power only, for pages that show the other controls themselves. */
   compact?: boolean;
-  showColorTabs?: boolean;
+  /** Shown beside the power button, such as a device health indicator. */
+  status?: ReactNode;
+  /** Placed between brightness and color, such as a room's scenes. */
+  children?: ReactNode;
 }) {
   const connected = useConnectionStatus() === 'connected';
   const setState = useLiveDeviceControls();
@@ -247,55 +252,69 @@ export function DeviceQuickControls({
     return () => clearTimeout(timeout);
   }, [pendingBrightness, confirmed, connected]);
   const onCount = controllable.filter((device) => getPower(device.data)).length;
-  const setPower = async (power: boolean) => {
-    setPowerPending(true);
-    await Promise.all(controllable.map((device) => setState(device, power)));
-    setPowerPending(false);
-  };
   if (controllable.length === 0)
     return readonlyCount > 0 ? (
       <p className="rounded-xl border border-border p-4 text-sm text-muted-foreground">
         Devices are disabled or read-only. Live controls are unavailable.
       </p>
     ) : null;
+  const single = controllable.length === 1;
+  // Like the room cards: all on turns everything off, otherwise everything on.
+  const allOn = onCount === controllable.length;
+  const togglePower = async () => {
+    setPowerPending(true);
+    await Promise.all(controllable.map((device) => setState(device, !allOn)));
+    setPowerPending(false);
+  };
   const brightness = draft ?? Math.round((values[0] ?? 0) * 100);
   const brightnessColor = dimmable[0]
     ? getColor(dimmable[0].data)
     : Color('#8aa7b8');
+  const status = single
+    ? allOn
+      ? values.length && !brightnessUnset
+        ? `On · ${brightness}%`
+        : 'On'
+      : 'Off'
+    : `${onCount} of ${controllable.length} on`;
   return (
-    <div className={compact ? 'space-y-2' : 'space-y-3'}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">
-          {controllable.length === 1
-            ? 'Power'
-            : `${onCount} of ${controllable.length} on`}
-        </span>
-        <div className="flex gap-2">
-          <Button
-            variant={onCount === controllable.length ? 'secondary' : 'outline'}
-            aria-pressed={onCount === controllable.length}
-            disabled={!connected || powerPending}
-            aria-busy={powerPending}
-            onClick={() => void setPower(true)}
-          >
-            On
-          </Button>
-          <Button
-            variant={onCount === 0 ? 'secondary' : 'outline'}
-            aria-pressed={onCount === 0}
-            disabled={!connected || powerPending}
-            aria-busy={powerPending}
-            onClick={() => void setPower(false)}
-          >
-            Off
-          </Button>
+    <div className={compact ? 'space-y-2' : 'space-y-4'}>
+      <div className="flex items-center gap-3">
+        {!compact && (
+          <LiveStatePreview
+            size={40}
+            states={controllable.map(devicePreviewState)}
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium" data-light-status>
+            {compact ? 'Power' : status}
+          </p>
+          {readonlyCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {readonlyCount} disabled or read-only{' '}
+              {readonlyCount === 1 ? 'device' : 'devices'} left out.
+            </p>
+          )}
         </div>
+        {statusSlot}
+        <Button
+          variant={allOn ? 'default' : onCount > 0 ? 'secondary' : 'outline'}
+          size="icon"
+          className="size-12 shrink-0 rounded-full"
+          aria-label={
+            single
+              ? `Turn ${allOn ? 'off' : 'on'}`
+              : `Turn all ${allOn ? 'off' : 'on'}`
+          }
+          aria-pressed={allOn}
+          disabled={!connected || powerPending}
+          aria-busy={powerPending}
+          onClick={() => void togglePower()}
+        >
+          {powerPending ? <LoaderCircle className="animate-spin" /> : <Power />}
+        </Button>
       </div>
-      {readonlyCount > 0 && (
-        <p className="text-sm text-muted-foreground">
-          {readonlyCount} disabled or read-only devices excluded from controls.
-        </p>
-      )}
       {!compact && dimmable.length > 0 && (
         <div>
           <div className="mb-1 flex items-center justify-between text-sm">
@@ -344,16 +363,18 @@ export function DeviceQuickControls({
             }}
           />
           {dimmable.length !== controllable.length && (
-            <p className="text-sm text-muted-foreground">
-              Applies to {dimmable.length} devices with brightness control.
+            <p className="text-xs text-muted-foreground">
+              Applies to {dimmable.length} of {controllable.length} lights.
             </p>
           )}
-          {dimmable.length > 1 && (
-            <div className="mt-2 flex gap-2">
+          {mixed && draft === null && (
+            // The slider levels every light; these keep their differences.
+            <div className="mt-1 flex gap-2">
               {[-1, 1].map((direction) => (
                 <Button
                   key={direction}
                   variant="outline"
+                  size="sm"
                   className="flex-1"
                   disabled={!connected}
                   onClick={() =>
@@ -371,31 +392,16 @@ export function DeviceQuickControls({
                     })
                   }
                 >
-                  {direction < 0 ? 'Dim' : 'Brighten'}
+                  {direction < 0 ? 'Dim each' : 'Brighten each'}
                 </Button>
               ))}
             </div>
           )}
         </div>
       )}
-      {!compact && showColorTabs && (
-        <DeviceEffectControls devices={devices} connected={connected} />
-      )}
-      {!compact && showColorTabs && (
-        <DeviceColorTabs
-          devices={devices}
-          connected={connected}
-          onChange={(device, color, colorBrightness) => {
-            if ('Controllable' in device.data)
-              setState(
-                device,
-                getPower(device.data),
-                colorBrightness,
-                colorToDeviceHs(color),
-              );
-          }}
-          onNativeChange={setState}
-        />
+      {children}
+      {!compact && (
+        <LightColorControl devices={devices} connected={connected} />
       )}
       {canRestore && (
         <Button

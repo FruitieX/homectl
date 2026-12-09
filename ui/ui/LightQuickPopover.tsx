@@ -6,7 +6,6 @@ import {
   Thermometer,
   X,
   LoaderCircle,
-  MousePointer2,
   RotateCcw,
 } from 'lucide-react';
 import type { Device } from '@/bindings/Device';
@@ -33,7 +32,7 @@ const COLOR_MIN_RADIUS = 42;
 const COLOR_MAX_RADIUS = COLOR_CENTER - 8;
 const BRIGHTNESS_WIDTH = 24;
 const BRIGHTNESS_RADIUS = 119;
-// Fit six 44 px touch targets plus gaps, without moving when Restore
+// Fit five 44 px touch targets plus gaps, without moving when Restore
 // disappears, and the label/toolbar above and status below the ring.
 const SURFACE_ORIGIN = { x: SURFACE_SIZE / 2, y: SURFACE_SIZE / 2 };
 const SURFACE_REACH = { x: 154, top: 228, bottom: 146 };
@@ -45,7 +44,6 @@ export function LightQuickPopover({
   hold,
   onClose,
   onDetails,
-  onSelect,
   displayNames = {},
 }: {
   device: Device;
@@ -54,7 +52,6 @@ export function LightQuickPopover({
   hold?: LightHold;
   onClose: () => void;
   onDetails: () => void;
-  onSelect?: () => void;
   displayNames?: Record<string, string>;
 }) {
   const helpId = useId();
@@ -435,20 +432,6 @@ export function LightQuickPopover({
               onClick={() => setMode('ct')}
             >
               <Thermometer />
-            </Button>
-          )}
-          {onSelect && (
-            <Button
-              size="icon"
-              className="size-9 rounded-full bg-card shadow-md"
-              variant="ghost"
-              aria-label={`Select ${label}`}
-              onClick={() => {
-                onClose();
-                onSelect();
-              }}
-            >
-              <MousePointer2 />
             </Button>
           )}
           {canRestore && (

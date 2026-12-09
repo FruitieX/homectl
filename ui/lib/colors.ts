@@ -1,5 +1,6 @@
 import { DeviceData } from '@/bindings/DeviceData';
 import Color, { type ColorInstance } from 'color';
+import { kelvinToRgb, xyToRgb } from './lightColor.ts';
 
 type Color = ColorInstance;
 
@@ -26,11 +27,11 @@ export type ResolvedDeviceColorState = {
 function isStatefulColorPayload(value: unknown): value is StatefulColorPayload {
   return Boolean(
     value &&
-      typeof value === 'object' &&
-      'power' in value &&
-      typeof value.power === 'boolean' &&
-      'brightness' in value &&
-      'color' in value,
+    typeof value === 'object' &&
+    'power' in value &&
+    typeof value.power === 'boolean' &&
+    'brightness' in value &&
+    'color' in value,
   );
 }
 
@@ -69,47 +70,11 @@ function getColorFromPayload(
 
   if ('ct' in color) {
     // homectl uses Kelvin; approximate black-body RGB for UI/color-mode conversion.
-    const t = Math.max(1000, Math.min(40000, color.ct)) / 100;
-    const red = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592;
-    const green =
-      t <= 66
-        ? 99.4708025861 * Math.log(t) - 161.1195681661
-        : 288.1221695283 * (t - 60) ** -0.0755148492;
-    const blue =
-      t >= 66
-        ? 255
-        : t <= 19
-          ? 0
-          : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
-    const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-    return Color.rgb(clamp(red), clamp(green), clamp(blue));
+    return Color.rgb(...kelvinToRgb(color.ct));
   }
 
   if ('x' in color && 'y' in color) {
-    const safeY = color.y === 0 ? 0.0001 : color.y;
-    const z = 1 - color.x - color.y;
-    const linearX = (1 / safeY) * color.x;
-    const linearZ = (1 / safeY) * z;
-
-    let red = linearX * 1.656492 - 0.354851 - linearZ * 0.255038;
-    let green = -linearX * 0.707196 + 1.655397 + linearZ * 0.036152;
-    let blue = linearX * 0.051713 - 0.121364 + linearZ * 1.01153;
-
-    red =
-      red <= 0.0031308 ? 12.92 * red : 1.055 * Math.pow(red, 1 / 2.4) - 0.055;
-    green =
-      green <= 0.0031308
-        ? 12.92 * green
-        : 1.055 * Math.pow(green, 1 / 2.4) - 0.055;
-    blue =
-      blue <= 0.0031308
-        ? 12.92 * blue
-        : 1.055 * Math.pow(blue, 1 / 2.4) - 0.055;
-
-    const clamp = (value: number) =>
-      Math.max(0, Math.min(255, Math.round(value * 255)));
-
-    return Color.rgb(clamp(red), clamp(green), clamp(blue));
+    return Color.rgb(...xyToRgb(color.x, color.y));
   }
 
   return null;

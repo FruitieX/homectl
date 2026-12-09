@@ -1,11 +1,10 @@
 import { AnimatePresence } from 'motion/react';
 import { SensorQuickPopover } from '@/ui/SensorQuickPopover';
-import { LightQuickPopover } from '@/ui/LightQuickPopover';
 import type { LightHold } from '@/lib/lightQuickAdjust';
 import { useDeviceHealth } from '@/hooks/useDeviceHealth';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SlidersHorizontal, MousePointer2 } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   useDevicesByKeysState,
@@ -18,10 +17,7 @@ import {
   useFloorplans,
 } from '@/hooks/useConfig';
 import { useImageState } from '@/hooks/useImageState';
-import {
-  useSelectedDevices,
-  useToggleSelectedDevice,
-} from '@/hooks/selectedDevices';
+import { useSelectedDevices } from '@/hooks/selectedDevices';
 import {
   useAllFloorplans,
   useStoredFloorplan,
@@ -47,21 +43,17 @@ import {
   PopoverTrigger,
 } from '@/ui/primitives/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/ui/primitives/tabs';
-import { Slider } from '@/ui/primitives/slider';
 import { SettingsSelect } from '@/ui/settings/SettingsSelect';
 import { floorplanLabels, type FloorplanLayers } from '@/lib/floorplan-labels';
 import { FloorplanLayerToggles } from '@/ui/floorplan/FloorplanLayerToggles';
 import { GroupPanel } from '../groups/GroupPanel';
 
+const noKeys: string[] = [];
+
 export const Viewport = ({ groupId }: { groupId?: string }) => {
   const [quickSensor, setQuickSensor] = useState<{
     key: string;
     hold: LightHold;
-  } | null>(null);
-  const [quickLight, setQuickLight] = useState<{
-    key: string;
-    hold: LightHold;
-    keys?: string[];
   } | null>(null);
   const healthQuery = useDeviceHealth();
   const healthByDevice = healthQuery.isError
@@ -91,7 +83,6 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
   const [tabs, setTabs] = useState<HTMLElement | null>(null);
   const [selectedDevices, setSelectedDevices] = useSelectedDevices();
-  const toggleSelectedDevice = useToggleSelectedDevice();
   const {
     state: sheetDeviceKeys,
     open: deviceOpen,
@@ -104,7 +95,6 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
   } = useDeviceModalState();
 
   useEffect(() => {
-    setQuickLight(null);
     setQuickSensor(null);
   }, [groupId, selectedFloorplanId]);
 
@@ -235,7 +225,6 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
 
   const openGroup = (groupId: string) => {
     if (!groupId) return;
-    setQuickLight(null);
     setQuickSensor(null);
     setActiveSensorKey(null);
     setSelecting(false);
@@ -251,23 +240,14 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
     setPresentation('floorplan');
     setDeviceModalOpen(true);
   };
-  useEffect(() => {
-    if (selecting && selectedDevices.length === 0) {
-      setSelecting(false);
-      setDeviceModalOpen(false);
-    }
-  }, [selecting, selectedDevices, setDeviceModalOpen, setSelecting]);
-  const selectLight = (key: string) => {
+  // Tap replaces, hold adds: what is open now is the start of a selection.
+  const currentKeys = selecting
+    ? selectedDevices
+    : deviceOpen && presentation === 'floorplan'
+      ? sheetDeviceKeys
+      : noKeys;
+  const applySelection = (next: string[]) => {
     setActiveSensorKey(null);
-    const current = selecting
-      ? selectedDevices
-      : deviceOpen
-        ? sheetDeviceKeys
-        : [];
-    const next =
-      selecting && current.includes(key)
-        ? current.filter((k) => k !== key)
-        : [...new Set([...current, key])];
     setSelectedDevices(next);
     setSelecting(next.length > 0);
     setDeviceModalOpen(next.length > 0);
@@ -276,18 +256,31 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
       setPresentation('floorplan');
     }
   };
+  const selectLight = (key: string) =>
+    applySelection(
+      selecting && currentKeys.includes(key)
+        ? currentKeys.filter((k) => k !== key)
+        : [...new Set([...currentKeys, key])],
+    );
   const clearSelection = () => {
     setSelecting(false);
     setSelectedDevices([]);
     setDeviceModalOpen(false);
   };
+  /** Add a room's lights on this floorplan, or remove them when all are in. */
   const toggleGroup = (groupId: string) => {
-    const keys = resolveGroupDeviceKeys(groupId, liveGroups ?? {});
-    const remove = keys.some((key) => selectedDevices.includes(key));
-    setSelectedDevices(
-      remove
-        ? selectedDevices.filter((key) => !keys.includes(key))
-        : [...new Set([...selectedDevices, ...keys])],
+    const shown = new Set(visibleDevices.map(getDeviceKey));
+    const keys = resolveGroupDeviceKeys(groupId, liveGroups ?? {}).filter(
+      (key) =>
+        shown.has(key) &&
+        devicesState?.[key] &&
+        'Controllable' in devicesState[key]!.data,
+    );
+    if (keys.length === 0) return;
+    applySelection(
+      keys.every((key) => currentKeys.includes(key))
+        ? currentKeys.filter((key) => !keys.includes(key))
+        : [...new Set([...currentKeys, ...keys])],
     );
   };
 
@@ -448,7 +441,7 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
                     setViewOpen(false);
                   }}
                 >
-                  {selecting ? 'Finish selecting' : 'Select devices'}
+                  {selecting ? 'Finish selecting' : 'Select several lights'}
                 </Button>
                 {activeGroupId && groups[activeGroupId] && !groupPanelOpen ? (
                   <Button
@@ -470,13 +463,11 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
                     Map help
                   </summary>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                    Tap a device or group to open controls. Drag to pan and
-                    pinch to zoom. Hold a light for quick controls; with a
-                    selection active, hold a selected light to adjust the
-                    selection. A tap outside quick controls only closes them.
-                    Use Select in quick controls or the device panel to start
-                    selecting. Ctrl-click also selects. Hold a group to select
-                    its devices.
+                    Tap a light or a room to open its controls. Hold a light to
+                    select several, then tap more lights to add or remove them;
+                    hold a room to add all of its lights. Ctrl-click also adds.
+                    Drag to pan and pinch to zoom. Hold a sensor for its latest
+                    readings.
                   </p>
                 </details>
               </PopoverContent>
@@ -485,29 +476,6 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
           toolbar,
         )}
 
-      <AnimatePresence>
-        {quickLight && devicesState?.[quickLight.key] && (
-          <LightQuickPopover
-            key={
-              quickLight.hold.pointerId +
-              ':' +
-              quickLight.hold.x +
-              ':' +
-              quickLight.hold.y
-            }
-            device={devicesState[quickLight.key]!}
-            devices={quickLight.keys?.flatMap((key) =>
-              devicesState[key] ? [devicesState[key]!] : [],
-            )}
-            anchor={quickLight.hold}
-            hold={quickLight.hold}
-            displayNames={deviceDisplayNameMap}
-            onClose={() => setQuickLight(null)}
-            onDetails={() => openDevice(quickLight.keys ?? [quickLight.key])}
-            onSelect={selecting ? undefined : () => selectLight(quickLight.key)}
-          />
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {quickSensor && devicesState?.[quickSensor.key] && (
           <SensorQuickPopover
@@ -524,6 +492,28 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
         )}
       </AnimatePresence>
       <div className="relative min-h-0 min-w-0 flex-1">
+        {selecting && (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3">
+            <div
+              role="status"
+              className="pointer-events-auto flex items-center gap-2 rounded-full bg-primary py-1 pl-4 pr-1 text-sm font-medium text-primary-foreground shadow-lg"
+            >
+              <span>
+                {selectedDevices.length
+                  ? `${selectedDevices.length} selected · tap to add or remove`
+                  : 'Tap lights to select them'}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 rounded-full"
+                onClick={clearSelection}
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
         {pixiFallbackReason === null &&
         floorplanScene.width > 0 &&
         floorplanScene.height > 0 ? (
@@ -532,42 +522,36 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
             scene={floorplanScene}
             fitOnResize
             renderLabels
-            selectedDeviceKeys={selectedDevices}
+            selectedDeviceKeys={currentKeys}
             onDevicePress={(key, modifiers) =>
               selecting || modifiers?.ctrlKey
                 ? selectLight(key)
                 : openDevice([key])
             }
-            onDeviceHold={(key, hold) => {
-              setQuickSensor(null);
-              setQuickLight({
-                key,
-                hold,
-                keys:
-                  selecting && selectedDevices.includes(key)
-                    ? selectedDevices
-                    : undefined,
-              });
-              setActiveSensorKey(null);
+            onDeviceLongPress={(key) => {
+              navigator.vibrate?.(12);
+              selectLight(key);
             }}
-            onSensorHold={(key, hold) => {
-              setQuickLight(null);
-              setQuickSensor({ key, hold });
-            }}
+            onSensorHold={(key, hold) => setQuickSensor({ key, hold })}
             onSensorPress={(key) => {
-              if (selecting) {
-                toggleSelectedDevice(key);
-                return;
-              }
+              // A selection is lights only; sensors wait until it is done.
+              if (selecting) return;
               setDeviceModalOpen(false);
               setActiveSensorKey(key);
             }}
-            onGroupPress={(id) => (selecting ? toggleGroup(id) : openGroup(id))}
+            // Rooms fill the floor, so while selecting a stray tap must not
+            // add a whole room: adding a room takes a deliberate hold.
+            onGroupPress={(id) => {
+              if (!selecting) openGroup(id);
+            }}
             onGroupLongPress={(id) => {
-              setGroupPanelOpen(false);
-              setSelecting(true);
-              setActiveSensorKey(null);
+              navigator.vibrate?.(12);
               toggleGroup(id);
+            }}
+            onBackgroundPress={() => {
+              if (selecting) return;
+              setDeviceModalOpen(false);
+              setActiveSensorKey(null);
             }}
             onContextLost={() =>
               setPixiFallbackReason(
@@ -658,27 +642,6 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
             : 'contents'
         }
       >
-        {deviceOpen &&
-          presentation === 'floorplan' &&
-          !selecting &&
-          sheetDeviceKeys.some(
-            (key) =>
-              devicesState?.[key] && 'Controllable' in devicesState[key]!.data,
-          ) && (
-            <div className="flex justify-end border-t border-border bg-background px-3 py-1 md:border-l md:border-t-0">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSelectedDevices(sheetDeviceKeys);
-                  setSelecting(true);
-                  setActiveSensorKey(null);
-                }}
-              >
-                <MousePointer2 className="size-4" /> Select devices
-              </Button>
-            </div>
-          )}
         <div
           id="floorplan-inspector"
           className={

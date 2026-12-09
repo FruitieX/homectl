@@ -1,9 +1,10 @@
 /**
  * Quick-control dismissal review.
  *
- * Tapping past a light or sensor quick-control popover must only dismiss it:
- * the dismissing tap must not also open the light, sensor or room it landed
- * on. A later tap on the same target must still work normally.
+ * Tapping past the sensor quick-control popover on the map must only dismiss
+ * it: the dismissing tap must not also open the light it landed on. A later
+ * tap on the same target must still work normally. (Lights have no popover on
+ * the map; holding one selects it, see map-selection-review.mjs.)
  *
  * Runs against the marked isolated fixture on port 3021, e.g.
  *
@@ -11,8 +12,6 @@
  *     --url http://127.0.0.1:3021/map --width 430 --height 932 \
  *     --driver-file ui/dev/quick-dismiss-review.mjs
  */
-import { writeFile } from 'node:fs/promises';
-
 export default async function (cdp, { width, url }) {
   const base = 'http://127.0.0.1:3021';
   if (
@@ -98,28 +97,6 @@ export default async function (cdp, { width, url }) {
           buttons: type === 'up' ? 0 : 1,
           clickCount: 1,
         });
-  const keyEscape = async () => {
-    await cdp.send('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'Escape',
-      code: 'Escape',
-      windowsVirtualKeyCode: 27,
-    });
-    await cdp.send('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'Escape',
-      code: 'Escape',
-      windowsVirtualKeyCode: 27,
-    });
-    await pause();
-  };
-  const shot = async (suffix) => {
-    const r = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(
-      `/tmp/quick-dismiss-${width}-${suffix}.png`,
-      Buffer.from(r.data, 'base64'),
-    );
-  };
   const grid = {
     width: 20,
     height: 12,
@@ -178,8 +155,6 @@ export default async function (cdp, { width, url }) {
       `(()=>{const r=document.querySelector('canvas').getBoundingClientRect(),s=.86*Math.min(r.width/640,r.height/384);return{x:r.left+(r.width-640*s)/2+(${x}*32+16)*s,y:r.top+(r.height-384*s)/2+(${y}*32+16)*s};})()`,
     );
   };
-  const lightPop = `document.querySelector('[aria-label="Living room lamp quick controls"]')`;
-  const otherPop = `document.querySelector('[aria-label="Floor lamp quick controls"]')`;
   const sensorPop = `document.querySelector('[aria-label="Living room motion sensor quick controls"]')`;
   const inspector = `document.querySelector('[aria-label="Floorplan inspector"]')`;
   const inspectorTitle = `(document.querySelector('[aria-label="Floorplan inspector"] h2')?.textContent??'')`;
@@ -201,14 +176,6 @@ export default async function (cdp, { width, url }) {
       );
     checks.push(message);
   };
-  const holdLight = async (x, y, pop, label) => {
-    const p = await point(x, y);
-    await pointer('down', p);
-    await pause(620);
-    await until(`!!${pop}`, `Hold opens ${label}`);
-    await pointer('up', p);
-    await pause(120);
-  };
   const closeInspector = async () => {
     await click(
       `document.querySelector('[aria-label="Floorplan inspector"] button[aria-label="Close controls"]')`,
@@ -218,90 +185,14 @@ export default async function (cdp, { width, url }) {
 
   const commandsBefore = (await commands()).length;
 
-  // 1. Tapping past the popover on another light must only dismiss it.
-  await holdLight(3, 2, lightPop, 'the light quick controls');
-  await shot('light-open');
-  let q = await point(16, 9);
-  await assertClearOfPopover(
-    q,
-    '[aria-label="Living room lamp quick controls"]',
-    'Light tap target',
-  );
-  await pointer('down', q);
-  await pointer('up', q);
-  await until(`!${lightPop}`, 'Tap past the light controls dismisses them');
-  await expectAbsent(
-    inspector,
-    'Dismissing tap did not open the light it landed on',
-  );
-  await shot('light-dismissed');
-  // The same tap target still works on the next tap.
-  q = await point(16, 9);
-  await pointer('down', q);
-  await pointer('up', q);
-  await until(
-    `!!${inspector}&&${inspectorTitle}==='Floor lamp'`,
-    'A later tap still opens that light',
-  );
-  await shot('light-reopened');
-  await closeInspector();
-
-  // 2. Tapping a room area past the popover must only dismiss it.
-  await holdLight(3, 2, lightPop, 'the light quick controls');
-  q = await point(15, 3);
-  await assertClearOfPopover(
-    q,
-    '[aria-label="Living room lamp quick controls"]',
-    'Room tap target',
-  );
-  await pointer('down', q);
-  await pointer('up', q);
-  await until(`!${lightPop}`, 'Tap past the light controls dismisses them');
-  await expectAbsent(
-    inspector,
-    'Dismissing tap did not open the room it landed on',
-  );
-  q = await point(15, 3);
-  await pointer('down', q);
-  await pointer('up', q);
-  await until(
-    `!!${inspector}&&${inspectorTitle}==='Living room'`,
-    'A later tap still opens that room',
-  );
-  await closeInspector();
-
-  // 3. Plain floor stays a no-op either way.
-  await holdLight(3, 2, lightPop, 'the light quick controls');
-  q = await point(17, 10);
-  await assertClearOfPopover(
-    q,
-    '[aria-label="Living room lamp quick controls"]',
-    'Floor tap target',
-  );
-  await pointer('down', q);
-  await pointer('up', q);
-  await until(`!${lightPop}`, 'Tap past the light controls dismisses them');
-  await expectAbsent(inspector, 'Dismissing tap on plain floor opened nothing');
-  checks.push('Tap on plain floor still only dismisses');
-
-  // 4. Holding another light while controls are open still switches to it.
-  await holdLight(3, 2, lightPop, 'the light quick controls');
-  await holdLight(16, 9, otherPop, 'the second light quick controls');
-  await until(
-    `!${lightPop}`,
-    'Switching to the held light closes the first popover',
-  );
-  await keyEscape();
-  await until(`!${otherPop}`, 'Escape closes the held light controls');
-
-  // 5. The same rule holds for the sensor quick controls.
+  // Tapping past the sensor quick controls on a light must only dismiss them.
   let s = await point(6, 5);
   await pointer('down', s);
   await pause(620);
   await until(`!!${sensorPop}`, 'Hold opens the sensor quick controls');
   await pointer('up', s);
   await pause(200);
-  q = await point(16, 9);
+  let q = await point(16, 9);
   await assertClearOfPopover(
     q,
     '[aria-label="Living room motion sensor quick controls"]',
