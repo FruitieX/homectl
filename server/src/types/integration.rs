@@ -3,16 +3,29 @@ use crate::utils::cli::Cli;
 use super::{device::Device, event::TxEventChannel};
 use async_trait::async_trait;
 use color_eyre::Result;
+use derive_more::{Display, From, Into};
 use eyre::Context;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, convert::Infallible, str::FromStr, time::Duration};
 use ts_rs::TS;
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd, Hash, NewtypeDisplay!, NewtypeFrom!)]
-    #[ts(export)]
-    pub struct IntegrationId(String);
-}
+#[derive(
+    TS,
+    Clone,
+    Debug,
+    Deserialize,
+    Serialize,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Hash,
+    Display,
+    From,
+    Into,
+)]
+#[ts(export)]
+pub struct IntegrationId(String);
 
 impl FromStr for IntegrationId {
     type Err = Infallible;
@@ -133,11 +146,9 @@ impl OutboundDeviceUpdatePolicy {
     }
 }
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, NewtypeDisplay!, NewtypeFrom!)]
-    #[ts(export)]
-    pub struct IntegrationActionPayload(String);
-}
+#[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, Display, From, Into)]
+#[ts(export)]
+pub struct IntegrationActionPayload(String);
 
 #[derive(TS, Clone, Debug, Deserialize, Serialize)]
 #[ts(export)]

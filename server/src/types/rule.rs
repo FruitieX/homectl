@@ -2,17 +2,30 @@ use super::device::{DeviceRef, SensorDevice};
 use super::{group::GroupId, scene::SceneId};
 
 use super::action::Actions;
+use derive_more::{Display, From, Into};
 use jsonptr::PointerBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use ts_rs::TS;
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, Ord, PartialOrd, NewtypeDisplay!, NewtypeFrom!)]
-    #[ts(export)]
-    pub struct RoutineId(pub String);
-}
+#[derive(
+    TS,
+    Clone,
+    Debug,
+    Deserialize,
+    Serialize,
+    Eq,
+    PartialEq,
+    Hash,
+    Ord,
+    PartialOrd,
+    Display,
+    From,
+    Into,
+)]
+#[ts(export)]
+pub struct RoutineId(pub String);
 
 /// Determines how a rule triggers in response to state changes.
 #[derive(TS, Clone, Debug, Deserialize, Serialize, Default, PartialEq, Eq)]

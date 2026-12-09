@@ -13,18 +13,31 @@ use super::{
     integration::IntegrationId,
     scene::SceneId,
 };
+use derive_more::{Display, From, Into};
 use serde::{
     de::{self, Unexpected, Visitor},
     Deserialize, Serialize,
 };
 use ts_rs::TS;
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Ord, PartialOrd, Hash, NewtypeDisplay!, NewtypeFrom!)]
-    #[ts(export)]
-    /// unique identifier for the Device
-    pub struct DeviceId(String);
-}
+#[derive(
+    TS,
+    Clone,
+    Debug,
+    Deserialize,
+    Serialize,
+    Eq,
+    PartialEq,
+    Ord,
+    PartialOrd,
+    Hash,
+    Display,
+    From,
+    Into,
+)]
+#[ts(export)]
+/// unique identifier for the Device
+pub struct DeviceId(String);
 
 impl std::str::FromStr for DeviceId {
     type Err = std::convert::Infallible;
