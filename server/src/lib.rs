@@ -4,12 +4,6 @@
 //! other crates that may want to embed homectl functionality.
 
 #[macro_use]
-extern crate macro_attr;
-
-#[macro_use]
-extern crate newtype_derive;
-
-#[macro_use]
 extern crate log;
 
 #[macro_use]

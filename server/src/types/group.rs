@@ -1,14 +1,15 @@
 use super::device::{DeviceKey, DeviceRef};
 
+use derive_more::Display;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, convert::Infallible};
 use ts_rs::TS;
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, Ord, PartialOrd, NewtypeDisplay!)]
-    #[ts(export)]
-    pub struct GroupId(pub String);
-}
+#[derive(
+    TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, Ord, PartialOrd, Display,
+)]
+#[ts(export)]
+pub struct GroupId(pub String);
 
 impl std::str::FromStr for GroupId {
     type Err = Infallible;

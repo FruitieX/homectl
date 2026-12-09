@@ -2,17 +2,30 @@ use super::color::DeviceColor;
 use super::device::{ControllableState, DeviceKey, DeviceRef};
 
 use super::{group::GroupId, integration::IntegrationId};
+use derive_more::{Display, From, Into};
 use ordered_float::OrderedFloat;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use ts_rs::TS;
 
-macro_attr! {
-    #[derive(TS, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash, Ord, PartialOrd, NewtypeDisplay!, NewtypeFrom!)]
-    #[ts(export)]
-    pub struct SceneId(String);
-}
+#[derive(
+    TS,
+    Clone,
+    Debug,
+    Deserialize,
+    Serialize,
+    Eq,
+    PartialEq,
+    Hash,
+    Ord,
+    PartialOrd,
+    Display,
+    From,
+    Into,
+)]
+#[ts(export)]
+pub struct SceneId(String);
 
 impl SceneId {
     pub fn new(scene_id: String) -> SceneId {
