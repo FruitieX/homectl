@@ -46,24 +46,20 @@ jobs:
 
   test:
     name: Test
-    # hurl's .deb depends on libxml2, which ubuntu-26.04 (ubuntu-latest since
-    # November 2026) no longer ships under that name.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify Docker for Postgres testcontainers
         run: docker version
       # The hurl API scenarios in server/tests/hurl are skipped without hurl.
+      # hurl comes from the flake's pinned nixpkgs (the same one the dev shell
+      # uses), so it does not depend on the runner's Ubuntu release.
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: Install hurl
-        env:
-          HURL_VERSION: 8.1.0
-          HURL_SHA256: c56222c8923d3940533ac3d7085f66cb6fa6c05639f33aaeef8d857ab70622f9
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/hurl.deb" \
-            "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/hurl_${HURL_VERSION}_amd64.deb"
-          echo "${HURL_SHA256}  $RUNNER_TEMP/hurl.deb" | sha256sum --check
-          sudo apt-get install --yes --no-install-recommends "$RUNNER_TEMP/hurl.deb"
-          hurl --version
+          nix build --inputs-from . nixpkgs#hurl --out-link "$RUNNER_TEMP/hurl"
+          echo "$RUNNER_TEMP/hurl/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/hurl/bin/hurl" --version
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: server -> target
