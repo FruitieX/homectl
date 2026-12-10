@@ -1276,6 +1276,18 @@ pub async fn handle_event(state: &mut AppState, event: &Event) -> Result<EventOu
                         match state.schedule_spec(routine_id, *definition_revision, trigger) {
                             // K: lateness is not backlog. A skipped occurrence
                             // still runs; a bounded catch-up that is too late
+                            // The deadline was armed on the monotonic clock. If
+                            // the wall clock stepped back since, the occurrence
+                            // is not due yet: arming below picks it again.
+                            Some(spec)
+                                if spec.cron.is_some()
+                                    && state.clock.wall_ms() < fire.due_wall_ms =>
+                            {
+                                debug!(
+                                    "Schedule wakeup for {routine_id} arrived before its \
+                                     occurrence: trigger={trigger} due_at={due_wall_ms}"
+                                )
+                            }
                             // is dropped, and the next occurrence is armed from
                             // the current time either way.
                             Some(spec)
@@ -5499,6 +5511,8 @@ pub(crate) mod tests {
         );
     }
 
+        let clock = Arc::new(crate::core::clock::ManualClock::new(1_000_000));
+        state.clock = clock.clone();
     // K: a due calendar occurrence fires the routine and rearms the next one
     // from the current time.
     #[tokio::test]
@@ -5542,6 +5556,7 @@ pub(crate) mod tests {
             .expect("v2 status")
             .triggers
             .into_iter()
+        clock.set_wall_ms(wakeup.due_wall_ms);
             .find(|candidate| candidate.trigger_id == trigger)
             .expect("schedule trigger status");
         assert!(
@@ -5573,6 +5588,89 @@ pub(crate) mod tests {
             .and_then(|status| status.v2.clone())
             .map(|v2| v2.matched_trigger_ids)
             .unwrap_or_default();
+    // K: a wakeup that arrives while the wall clock is still before the
+    // occurrence (the clock stepped back after arming) does not fire; the same
+    // occurrence is armed again and fires once when it comes due.
+    #[tokio::test]
+    async fn p09_schedule_occurrence_fires_once_when_the_wall_clock_steps_back() {
+        use crate::types::automation_definition::NodeId;
+        use crate::types::rule::RoutineId;
+
+        let (mut state, _event_rx) = test_state();
+        let clock = Arc::new(crate::core::clock::ManualClock::new(28_000_000));
+        state.clock = clock.clone();
+        state
+            .devices
+            .set_state(&lamp("mqtt", "lamp", false, 0.1), true, true);
+        state.runtime_config.routines = vec![schedule_routine_row(
+            "sched_routine",
+            serde_json::json!({ "cron": "0 0 8 * * *", "timezone": "UTC" }),
+            1,
+        )];
+        state.apply_runtime_routines();
+        state.flush_pending_frames().await;
+
+        let owner = RoutineId("sched_routine".to_string());
+        let trigger = NodeId("trig".to_string());
+        let matched = |state: &AppState| {
+            state
+                .rules
+                .get_runtime_statuses()
+                .0
+                .get(&owner)
+                .and_then(|status| status.v2.clone())
+                .map(|v2| v2.matched_trigger_ids)
+                .unwrap_or_default()
+        };
+        let wakeup_event = |wakeup: crate::core::automation::TimerWakeup| Event::TimerWakeup {
+            routine_id: wakeup.routine_id,
+            definition_revision: wakeup.definition_revision,
+            job: wakeup.job,
+            generation: wakeup.generation,
+            due_wall_ms: wakeup.due_wall_ms,
+        };
+
+        let first = state.timers.wakeups().pop().expect("armed schedule");
+        assert_eq!(first.due_wall_ms, 28_800_000);
+
+        // The monotonic deadline is reached, but the wall clock was stepped
+        // back an hour in the meantime.
+        clock.advance_monotonic_ms(800_000);
+        clock.set_wall_ms(25_200_000);
+        handle_event(&mut state, &wakeup_event(first.clone()))
+            .await
+            .unwrap();
+        state.flush_pending_frames().await;
+        assert!(
+            matched(&state).is_empty(),
+            "an occurrence that is not due yet does not fire"
+        );
+
+        let second = state.timers.wakeups().pop().expect("armed again");
+        assert_eq!(second.due_wall_ms, 28_800_000, "the same occurrence");
+        assert!(second.generation > first.generation);
+        assert_eq!(
+            second.due_monotonic_ms,
+            state.clock.monotonic_ms() + 3_600_000,
+            "the deadline follows the stepped clock"
+        );
+
+        clock.advance_monotonic_ms(3_600_000);
+        clock.set_wall_ms(28_800_000);
+        handle_event(&mut state, &wakeup_event(second))
+            .await
+            .unwrap();
+        state.flush_pending_frames().await;
+        assert_eq!(matched(&state), vec![trigger.clone()], "fires when due");
+
+        let next = state.timers.wakeups().pop().expect("next occurrence");
+        assert_eq!(
+            next.due_wall_ms,
+            28_800_000 + 86_400_000,
+            "the fired occurrence is not armed again"
+        );
+    }
+
         assert_eq!(matched, vec![trigger.clone()], "the occurrence fired");
 
         let rearmed = state
