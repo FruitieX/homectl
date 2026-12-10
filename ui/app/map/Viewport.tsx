@@ -4,7 +4,7 @@ import type { LightHold } from '@/lib/lightQuickAdjust';
 import { useDeviceHealth } from '@/hooks/useDeviceHealth';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SlidersHorizontal } from 'lucide-react';
+import { Maximize, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   useDevicesByKeysState,
@@ -76,6 +76,9 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
     groups: true,
   });
   const [viewOpen, setViewOpen] = useState(false);
+  // Part of the floor is outside the map; offer a way back to all of it.
+  const [mapCutOff, setMapCutOff] = useState(false);
+  const [fitSignal, setFitSignal] = useState(0);
   const [labelOverrides, setLabelOverrides] = useState<
     Partial<FloorplanLayers>
   >({});
@@ -267,6 +270,14 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
     setSelectedDevices([]);
     setDeviceModalOpen(false);
   };
+  // What the open controls are about; the map keeps these in view.
+  const followKeys = activeSensorKey
+    ? [activeSensorKey]
+    : currentKeys.length
+      ? currentKeys
+      : groupPanelVisible && activeGroupId
+        ? resolveGroupDeviceKeys(activeGroupId, liveGroups ?? {})
+        : noKeys;
   /** Add a room's lights on this floorplan, or remove them when all are in. */
   const toggleGroup = (groupId: string) => {
     const shown = new Set(visibleDevices.map(getDeviceKey));
@@ -514,13 +525,27 @@ export const Viewport = ({ groupId }: { groupId?: string }) => {
             </div>
           </div>
         )}
+        {mapCutOff && pixiFallbackReason === null && (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Show whole floor"
+            title="Show whole floor"
+            className="absolute bottom-3 right-3 z-10 rounded-full shadow-lg"
+            onClick={() => setFitSignal((signal) => signal + 1)}
+          >
+            <Maximize />
+          </Button>
+        )}
         {pixiFallbackReason === null &&
         floorplanScene.width > 0 &&
         floorplanScene.height > 0 ? (
           <PixiFloorplanRenderer
             key={effectiveSelectedFloorplanId ?? 'default'}
             scene={floorplanScene}
-            fitOnResize
+            followKeys={followKeys}
+            fitSignal={fitSignal}
+            onCutOffChange={setMapCutOff}
             renderLabels
             selectedDeviceKeys={currentKeys}
             onDevicePress={(key, modifiers) =>

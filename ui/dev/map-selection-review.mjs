@@ -166,20 +166,49 @@ export default async function (cdp, { width, url }) {
     await click(button(name));
     await until(`!!document.querySelector('canvas')`, 'Map renders');
 
-    // Scene -> screen location of a grid cell, following the renderer's fit.
-    const point = async (x, y) => {
+    // Where the map is, and the part of the screen it has.
+    const view = async () => {
       await pause(350);
       return evaluate(
-        `(()=>{const r=document.querySelector('canvas').getBoundingClientRect(),s=.86*Math.min(r.width/640,r.height/384);return{x:r.left+(r.width-640*s)/2+(${x}*32+16)*s,y:r.top+(r.height-384*s)/2+(${y}*32+16)*s};})()`,
+        `(()=>{const c=document.querySelector('canvas').parentElement,r=c.getBoundingClientRect(),v=c.floorplanView;return{x:v.x,y:v.y,scale:v.scale,left:r.left,top:r.top,width:r.width,height:r.height};})()`,
       );
     };
+    // Scene -> screen location of a grid cell.
+    const point = async (x, y) => {
+      const v = await view();
+      return {
+        x: v.left + v.x + (x * 32 + 16) * v.scale,
+        y: v.top + v.y + (y * 32 + 16) * v.scale,
+      };
+    };
+    const near = (a, b, tolerance = 1.5) => Math.abs(a - b) <= tolerance;
+    const check = (ok, message, detail) => {
+      if (!ok) throw Error(message + ': ' + JSON.stringify(detail));
+      checks.push(message);
+    };
+    const visible = async (x, y) => {
+      const [v, p] = [await view(), await point(x, y)];
+      return (
+        p.x >= v.left + 20 &&
+        p.x <= v.left + v.width - 20 &&
+        p.y >= v.top + 20 &&
+        p.y <= v.top + v.height - 20
+      );
+    };
+    const reset = `document.querySelector('button[aria-label="Show whole floor"]')`;
+    // Keeping the zoom can leave a wide floor partly outside the map.
+    const reveal = async (x, y) => {
+      if (!(await visible(x, y))) await click(reset);
+    };
     const tap = async (x, y, modifiers = 0) => {
+      await reveal(x, y);
       const p = await point(x, y);
       await pointer('down', p, modifiers);
       await pointer('up', p, modifiers);
       await pause();
     };
     const hold = async (x, y) => {
+      await reveal(x, y);
       const p = await point(x, y);
       await pointer('down', p);
       await pause(650);
@@ -188,8 +217,20 @@ export default async function (cdp, { width, url }) {
     };
 
     // 1. A tap opens one light with the everyday controls on top.
+    const whole = await view();
     await tap(3, 2);
     await until(`${title}==='Living room lamp'`, 'Tap opens the light');
+    const opened = await view();
+    check(
+      opened.width < whole.width || opened.height < whole.height,
+      'The controls take room from the map',
+      { whole, opened },
+    );
+    check(
+      near(opened.scale, whole.scale, 1e-6) && (await visible(3, 2)),
+      'Opening controls keeps the zoom and the light in view',
+      { whole, opened },
+    );
     await until(
       `!!${swatch('Warm white')}&&!!${swatch('Orange')}&&!!${swatch('Any color')}`,
       'Panel offers whites, colors and any color',
@@ -216,6 +257,15 @@ export default async function (cdp, { width, url }) {
     );
     await tap(9, 9);
     await until(`!${inspector}`, 'Tapping plain floor closes the panel');
+    const closed = await view();
+    check(
+      near(closed.scale, whole.scale, 1e-6) &&
+        near(closed.x, whole.x) &&
+        near(closed.y, whole.y),
+      'Closing returns an untouched map to the whole floor',
+      { whole, closed },
+    );
+    await never(reset, 'A map that shows the whole floor offers no reset');
 
     // 3. Holding a light adds it and never opens the radial controls.
     await tap(3, 2);
@@ -342,6 +392,74 @@ export default async function (cdp, { width, url }) {
       await until(`${title}==='2 lights'`, 'Ctrl-click adds a light');
       await click(button('Done'));
     }
+    // 11. A map the user zoomed keeps that zoom: opening centers the light,
+    // resizing and closing leave the zoom alone, and one button resets it.
+    if (await evaluate(`!!${inspector}`))
+      await click(
+        `${inspector}.querySelector('[aria-label="Close controls"]')`,
+      );
+    await until(`!${inspector}`, 'Controls closed before zooming');
+    const fitted = await view();
+    const middle = {
+      x: fitted.left + fitted.width / 2,
+      y: fitted.top + fitted.height / 2,
+    };
+    for (let i = 0; i < 8; i++)
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...middle,
+        deltaX: 0,
+        deltaY: -100,
+      });
+    const zoomed = await view();
+    check(zoomed.scale > fitted.scale * 2.3, 'Wheel zooms the map', zoomed);
+    await until(`!!${reset}`, 'A cut off floor offers to show the whole floor');
+    await tap(6, 4);
+    await until(`${title}==='Floor lamp'`, 'Light opens on the zoomed map');
+    const focused = await view();
+    const lamp = await point(6, 4);
+    check(
+      near(focused.scale, zoomed.scale, 1e-6) &&
+        near(lamp.x, focused.left + focused.width / 2) &&
+        near(lamp.y, focused.top + focused.height / 2),
+      'Opening on a zoomed map keeps the zoom and centers the light',
+      { focused, lamp },
+    );
+    await shot('zoomed');
+    const handle = `${inspector}.querySelector('[role="separator"]')`;
+    if (await evaluate(`!!${handle}&&${handle}.offsetParent!==null`)) {
+      const grip = await center(handle);
+      await pointer('down', grip, 0, true);
+      await pointer('move', { x: grip.x, y: grip.y - 140 }, 0, true);
+      await pointer('up', { x: grip.x, y: grip.y - 140 }, 0, true);
+      const resized = await view();
+      check(
+        resized.height < focused.height - 100 &&
+          near(resized.scale, zoomed.scale, 1e-6) &&
+          (await visible(6, 4)),
+        'Resizing the controls keeps the zoom and the light in view',
+        { focused, resized },
+      );
+      await shot('resized');
+    }
+    await click(`${inspector}.querySelector('[aria-label="Close controls"]')`);
+    await until(`!${inspector}`, 'Controls close on the zoomed map');
+    check(
+      near((await view()).scale, zoomed.scale, 1e-6),
+      'Closing keeps the zoom the user chose',
+      await view(),
+    );
+    await click(reset);
+    await pause(400);
+    const restored = await view();
+    check(
+      near(restored.scale, fitted.scale, 1e-6) &&
+        near(restored.x, fitted.x) &&
+        near(restored.y, fitted.y),
+      'Show whole floor resets the map',
+      { fitted, restored },
+    );
+    await never(reset, 'The reset goes away once the whole floor shows');
     return { checks, passed: true, width };
   } finally {
     await fetch(`${base}/api/v1/config/floorplans/${id}`, { method: 'DELETE' });

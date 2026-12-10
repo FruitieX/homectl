@@ -31,6 +31,7 @@ import {
   type FloorplanScenePoint,
   type FloorplanSceneTile,
 } from '@/lib/floorplan-scene';
+import { boundsOfPoints, focusView, keepInView } from '@/lib/floorplan-view';
 
 interface PixiFloorplanRendererProps {
   scene: FloorplanScene;
@@ -43,6 +44,18 @@ interface PixiFloorplanRendererProps {
    */
   focusBounds?: { x: number; y: number; width: number; height: number } | null;
   fitOnResize?: boolean;
+  /**
+   * Lights and sensors the open controls are about. Passing a list (even an
+   * empty one) makes the map keep its zoom when its container resizes: what
+   * was opened is centered, and later changes only move the map as far as
+   * needed to keep these visible. With nothing followed, a map the user has
+   * not moved shows the whole floor.
+   */
+  followKeys?: readonly string[];
+  /** Change this to show the whole floor again. */
+  fitSignal?: number;
+  /** Whether part of the floor lies outside the map's area. */
+  onCutOffChange?: (cutOff: boolean) => void;
   renderLabels?: boolean;
   /** Stop the render ticker while the renderer is offscreen. */
   paused?: boolean;
@@ -72,6 +85,7 @@ interface RendererHandlers {
   onBackgroundPress?: () => void;
   onUnavailable?: () => void;
   onContextLost?: () => void;
+  onCutOffChange?: (cutOff: boolean) => void;
 }
 
 interface ViewTransform {
@@ -169,6 +183,8 @@ interface SceneRenderState {
 const emptySelection: readonly string[] = [];
 const longPressDelayMs = 500;
 const tapMoveTolerancePx = 8;
+const viewAnimationMs = 240;
+const framingSettleMs = 1000;
 const minScale = 0.001;
 const maxScale = 8;
 // Labels stay at a fixed screen size; supersample their small textures so
@@ -1402,6 +1418,9 @@ export function PixiFloorplanRenderer({
   fitPadding = 0.86,
   focusBounds = null,
   fitOnResize = false,
+  followKeys,
+  fitSignal = 0,
+  onCutOffChange,
   renderLabels = true,
   paused = false,
   onDevicePress,
@@ -1440,12 +1459,28 @@ export function PixiFloorplanRenderer({
     onBackgroundPress,
     onUnavailable,
     onContextLost,
+    onCutOffChange,
   });
   const viewRef = useRef<ViewTransform>({ x: 0, y: 0, scale: 1 });
   const hasInteractedRef = useRef(false);
   const pausedRef = useRef(paused);
   const pointersRef = useRef(new Map<number, ScreenPoint>());
   const fitSceneRef = useRef<() => void>(() => {});
+  const followKeysRef = useRef(followKeys);
+  const followKey = followKeys?.join('\n') ?? '';
+  const previousFollowKeyRef = useRef(followKey);
+  const viewAnimationRef = useRef<number | null>(null);
+  const cutOffRef = useRef(false);
+  // How the last change of what is followed framed the map. The controls
+  // panel appears right after such a change, so resizes shortly after it
+  // repeat that framing for the new size.
+  const framingRef = useRef<{ kind: 'focus' | 'keep' | 'fit'; until: number }>({
+    kind: 'fit',
+    until: 0,
+  });
+  const frameFollowedRef = useRef<
+    (kind: 'focus' | 'keep' | 'fit', changed: boolean) => void
+  >(() => {});
   const activeGestureRef = useRef<ActiveGesture | null>(null);
   const pinchRef = useRef<PinchState | null>(null);
   const qualityRef = useRef<RendererQuality | null>(null);
@@ -1473,6 +1508,68 @@ export function PixiFloorplanRenderer({
         renderLabelsRef.current,
       nextView.scale,
     );
+    reportCutOff();
+  }
+
+  function stopViewAnimation() {
+    if (viewAnimationRef.current === null) return;
+    cancelAnimationFrame(viewAnimationRef.current);
+    viewAnimationRef.current = null;
+  }
+
+  function moveView(target: ViewTransform, animate: boolean) {
+    stopViewAnimation();
+    const from = viewRef.current;
+    const distanceMoved =
+      Math.abs(target.x - from.x) +
+      Math.abs(target.y - from.y) +
+      Math.abs(target.scale / from.scale - 1) * 1000;
+    if (
+      !animate ||
+      distanceMoved < 1 ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setView(target);
+      return;
+    }
+
+    const started = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - started) / viewAnimationMs);
+      const eased = 1 - (1 - progress) ** 3;
+      setView({
+        x: from.x + (target.x - from.x) * eased,
+        y: from.y + (target.y - from.y) * eased,
+        scale: from.scale + (target.scale - from.scale) * eased,
+      });
+      viewAnimationRef.current =
+        progress < 1 ? requestAnimationFrame(step) : null;
+    };
+    viewAnimationRef.current = requestAnimationFrame(step);
+  }
+
+  // The user panned or zoomed: automatic framing stops returning to the
+  // whole floor until it is asked for.
+  function setUserMoved(moved: boolean) {
+    if (moved) stopViewAnimation();
+    hasInteractedRef.current = moved;
+  }
+
+  function reportCutOff(cutOff?: boolean) {
+    const container = containerRef.current;
+    if (cutOff === undefined) {
+      if (!container || !worldRef.current) return;
+      const { x, y, width, height } = latestSceneRef.current.contentBounds;
+      const view = viewRef.current;
+      cutOff =
+        x * view.scale + view.x < -1 ||
+        y * view.scale + view.y < -1 ||
+        (x + width) * view.scale + view.x > container.clientWidth + 1 ||
+        (y + height) * view.scale + view.y > container.clientHeight + 1;
+    }
+    if (cutOffRef.current === cutOff) return;
+    cutOffRef.current = cutOff;
+    handlersRef.current.onCutOffChange?.(cutOff);
   }
 
   function clearActiveLongPress() {
@@ -1497,13 +1594,17 @@ export function PixiFloorplanRenderer({
       onBackgroundPress,
       onUnavailable,
       onContextLost,
+      onCutOffChange,
     };
+    followKeysRef.current = followKeys;
     fitPaddingRef.current = fitPadding;
     focusBoundsRef.current = focusBounds;
     renderLabelsRef.current = renderLabels;
   }, [
     fitPadding,
     focusBounds,
+    followKeys,
+    onCutOffChange,
     onDevicePress,
     onDeviceLongPress,
     onDeviceHold,
@@ -1542,6 +1643,11 @@ export function PixiFloorplanRenderer({
     let resizeObserver: ResizeObserver | null = null;
     const app = new Application();
     const world = new Container();
+    // Review drivers read where the map currently is from the container.
+    Object.defineProperty(container, 'floorplanView', {
+      configurable: true,
+      get: () => viewRef.current,
+    });
     const pointers = pointersRef.current;
     appRef.current = app;
 
@@ -1553,6 +1659,42 @@ export function PixiFloorplanRenderer({
           fitPaddingRef.current,
           focusBoundsRef.current,
         ),
+      );
+    };
+
+    // `changed`: what is followed just changed, so the move is animated and
+    // may zoom out to fit; a plain resize is immediate and keeps the zoom.
+    frameFollowedRef.current = (kind, changed) => {
+      const viewport = {
+        width: container.clientWidth,
+        height: container.clientHeight,
+      };
+      // A panel that leaves the map almost no room is not worth framing for.
+      if (viewport.width < 80 || viewport.height < 80) return;
+      const scene = latestSceneRef.current;
+      const keys = new Set(followKeysRef.current);
+      const focus =
+        kind === 'fit'
+          ? null
+          : boundsOfPoints(
+              [...scene.lights, ...scene.sensors].filter((marker) =>
+                keys.has(marker.deviceKey),
+              ),
+            );
+      if (!focus) {
+        // Nothing to follow: show the whole floor unless the user moved it.
+        if (!hasInteractedRef.current)
+          moveView(
+            getFitTransform(container, scene, fitPaddingRef.current, null),
+            changed,
+          );
+        return;
+      }
+      moveView(
+        kind === 'focus'
+          ? focusView(viewRef.current, viewport, scene.contentBounds, focus)
+          : keepInView(viewRef.current, viewport, focus, changed),
+        changed,
       );
     };
 
@@ -1688,7 +1830,7 @@ export function PixiFloorplanRenderer({
 
       if (pointers.size >= 2) {
         clearActiveLongPress();
-        hasInteractedRef.current = true;
+        setUserMoved(true);
         const nextPinch = getPinchState(Array.from(pointers.values()));
         const previousPinch = pinchRef.current;
 
@@ -1725,7 +1867,7 @@ export function PixiFloorplanRenderer({
 
       if (movedDistance > tapMoveTolerancePx) {
         clearActiveLongPress();
-        hasInteractedRef.current = true;
+        setUserMoved(true);
         activeGesture.moved = true;
       }
 
@@ -1799,7 +1941,7 @@ export function PixiFloorplanRenderer({
 
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
-      hasInteractedRef.current = true;
+      setUserMoved(true);
       const point = getPointerPoint(container, event);
       const zoomFactor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
       setView(
@@ -1888,9 +2030,24 @@ export function PixiFloorplanRenderer({
             width === lastContainerSize.width &&
             Math.abs(height - lastContainerSize.height) <= 120;
           lastContainerSize = { width, height };
-          if (fitOnResize || (!hasInteractedRef.current && !toolbarResize)) {
+          if (followKeysRef.current) {
+            // The map keeps its zoom: a resize only moves it as far as the
+            // followed lights need, except right after they changed, when
+            // the resize is their controls appearing or going away.
+            const framing = framingRef.current;
+            if (
+              performance.now() < framing.until ||
+              viewAnimationRef.current !== null
+            )
+              frameFollowedRef.current(framing.kind, true);
+            else frameFollowedRef.current('keep', false);
+          } else if (
+            fitOnResize ||
+            (!hasInteractedRef.current && !toolbarResize)
+          ) {
             fitSceneRef.current();
           }
+          reportCutOff();
         });
         resizeObserver.observe(container);
       })
@@ -1902,6 +2059,8 @@ export function PixiFloorplanRenderer({
 
     return () => {
       disposed = true;
+      stopViewAnimation();
+      reportCutOff(false);
       clearActiveLongPress();
       resizeObserver?.disconnect();
       if (interactive) {
@@ -1952,7 +2111,8 @@ export function PixiFloorplanRenderer({
       return;
     }
 
-    hasInteractedRef.current = false;
+    stopViewAnimation();
+    setUserMoved(false);
     fitSceneRef.current();
   }, [
     fitPadding,
@@ -1964,6 +2124,27 @@ export function PixiFloorplanRenderer({
     scene.contentBounds.width,
     scene.contentBounds.height,
   ]);
+
+  useEffect(() => {
+    const previous = previousFollowKeyRef.current;
+    previousFollowKeyRef.current = followKey;
+    if (!worldRef.current || followKeys === undefined || previous === followKey)
+      return;
+
+    const kind = followKey === '' ? 'fit' : previous === '' ? 'focus' : 'keep';
+    framingRef.current = { kind, until: performance.now() + framingSettleMs };
+    frameFollowedRef.current(kind, true);
+    // The key stands for the list's contents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followKey]);
+
+  useEffect(() => {
+    if (!worldRef.current || fitSignal === 0) return;
+    setUserMoved(false);
+    framingRef.current = { kind: 'fit', until: 0 };
+    frameFollowedRef.current('fit', true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitSignal]);
 
   return (
     <div

@@ -459,6 +459,15 @@ Less used controls (a light's scenes, effects, the image palette, timers and
 settings links) sit under `MoreSection`. The radial hold control
 (`LightQuickPopover`) remains on device rows.
 
+The live map keeps its zoom when the controls open, close or resize
+(`followKeys` on `PixiFloorplanRenderer`, math in `ui/lib/floorplan-view.ts`):
+opening centers what was opened without scrolling past the floor's edge,
+later selection changes and resizes only move the map as far as the followed
+lights need, and it zooms out only when a selection does not fit. A map the
+user has not panned or zoomed returns to the whole floor when the controls
+close; when part of the floor is cut off, a "Show whole floor" button fits it
+again. Room previews still refit on resize (`fitOnResize`).
+
 Room conditions match temperature/humidity history to nested-resolved room members
 by the full `integration_id/device_id` key. Generic numeric sensors have no unit,
 so their names/values are never used to infer temperature or humidity. Conditions
