@@ -1,8 +1,6 @@
 # homectl-ui
 
-Current Compact UI delivery and design references:
-[completion record](../docs/settings-overhaul-2026-09/COMPLETION.md).
-The images below are historical screenshots, not the current overhaul.
+The images below are older screenshots; the current UI differs.
 
 <div>
 <img title="Dashboard" style="height: 420px" src="https://github.com/user-attachments/assets/5281e8bd-bf23-4b0d-9a02-e4dee423d2f5" />

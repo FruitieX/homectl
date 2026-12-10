@@ -62,3 +62,7 @@ ui/bindings/generated/
 /v2.md
 
 .envrc.local
+
+# Local dev/test output
+test-results/
+*.db-journal

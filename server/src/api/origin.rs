@@ -264,15 +264,15 @@ mod tests {
     fn same_authority_is_allowed() {
         let policy = policy(&[]);
 
-        assert!(policy.permits("https://homectl.fruitiex.org", Some("homectl.fruitiex.org")));
+        assert!(policy.permits("https://homectl.example.com", Some("homectl.example.com")));
         assert!(policy.permits(
-            "https://homectl.fruitiex.org:443",
-            Some("homectl.fruitiex.org")
+            "https://homectl.example.com:443",
+            Some("homectl.example.com")
         ));
-        assert!(policy.permits("http://192.168.11.99:45289", Some("192.168.11.99:45289")));
-        assert!(!policy.permits("https://evil.example", Some("homectl.fruitiex.org")));
-        assert!(!policy.permits("https://homectl.fruitiex.org", Some("other.example")));
-        assert!(!policy.permits("null", Some("homectl.fruitiex.org")));
+        assert!(policy.permits("http://192.0.2.10:45289", Some("192.0.2.10:45289")));
+        assert!(!policy.permits("https://evil.example", Some("homectl.example.com")));
+        assert!(!policy.permits("https://homectl.example.com", Some("other.example")));
+        assert!(!policy.permits("null", Some("homectl.example.com")));
     }
 
     #[test]

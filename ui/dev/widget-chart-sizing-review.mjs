@@ -38,7 +38,7 @@ export default async function (cdp, { url, width }) {
   };
   const pause = () => new Promise((resolve) => setTimeout(resolve, 400));
   const evidence = new URL(
-    '../../docs/settings-overhaul-2026-09/implementation-evidence/widget-chart-sizing/',
+    '../../test-results/widget-chart-sizing/',
     import.meta.url,
   );
   await mkdir(evidence, { recursive: true });

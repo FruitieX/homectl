@@ -60,9 +60,6 @@ Root GitHub Workflows:
 
 Legacy per-package workflow placeholders have been removed; CI lives in the root workflow directory.
 
-Current UI delivery, approved design references and verification limits:
-[UI overhaul completion record](docs/settings-overhaul-2026-09/COMPLETION.md).
-
 ## Releases & Versioning
 `release-please` manages versions independently using:
 - `.release-please-manifest.json` – current versions

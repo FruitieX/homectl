@@ -72,19 +72,7 @@ for (const [id, name, , indices] of rooms) {
   );
   if (!response.ok) throw Error(await response.text());
 }
-const study = await readFile(
-  new URL(
-    '../../docs/settings-overhaul-2026-09/floorplan-editor.js',
-    import.meta.url,
-  ),
-  'utf8',
-);
-const architecture = study
-  .slice(study.indexOf('function drawArchitecture()'))
-  .match(/`([^`]+)`/s)?.[1];
-if (!architecture || architecture.includes('${'))
-  throw Error('Static study architecture changed.');
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600">${architecture}</svg>`;
+const svg = await readFile(new URL('./floorplan-study.svg', import.meta.url), 'utf8');
 const masks = Object.fromEntries(
   rooms.map(([id, , [x1, y1, x2, y2]]) => {
     const points = [];

@@ -171,8 +171,7 @@ API:
   `{kind:"helper", helper}`
 - Existing helper/source APIs include optional computation/function fields.
 
-See [blocks](automation-blocks.md), [script actions](routine-scripts.md), and
-[implementation and verification](javascript-reuse-implementation.md).
+See [blocks](automation-blocks.md) and [script actions](routine-scripts.md).
 
 ## Configuration assistant
 
