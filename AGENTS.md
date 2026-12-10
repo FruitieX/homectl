@@ -60,8 +60,7 @@ The server unifies home automation systems from different brands by assuming con
 │   └── ui/                # Reusable UI components
 ├── .github/workflows/     # CI/CD pipelines
 │   ├── server-ci.yml      # Server build/test/publish
-│   ├── ui-ci.yml          # UI build/publish
-│   └── release-please.yml # Automated releases
+│   └── ui-ci.yml          # UI build/publish
 └── flake.nix              # Nix development environment
 ```
 
@@ -495,11 +494,10 @@ DOM fullscreen (one automatic reload per build, otherwise a banner button).
 Uses GitHub Actions with:
 - **server-ci.yml** – Lints, tests, runs Postgres testcontainers coverage, builds, and publishes server Docker image to `ghcr.io`
 - **ui-ci.yml** – Builds and publishes UI Docker image to `ghcr.io`
-- **release-please.yml** – Automated versioning and release PRs using conventional commits
 
 ## Coding Conventions
 
-- **Commits**: Follow conventional commit format for automated releases
+- **Commits**: Follow conventional commit format
 - **Formatting**: Unified via root `.editorconfig`
 - **Rust**: Standard rustfmt, clippy lints
 - **TypeScript**: Prettier + ESLint

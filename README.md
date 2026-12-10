@@ -56,14 +56,8 @@ pnpm dev
 Root GitHub Workflows:
 - `server-ci.yml` – Lints/tests/builds and publishes the unified image (`ghcr.io/<owner>/<repo>`), then dispatches a homelab image update from `main`.
 - `ui-ci.yml` – Lints/typechecks/unit tests/builds the UI bundle and runs desktop/phone browser smoke journeys with screenshot/log artifacts.
-- `release-please.yml` – Uses manifest mode to create independent releases for `server` and `ui`.
 
 Legacy per-package workflow placeholders have been removed; CI lives in the root workflow directory.
-
-## Releases & Versioning
-`release-please` manages versions independently using:
-- `.release-please-manifest.json` – current versions
-- `release-please-config.json` – package metadata
 
 ## Coding Style
 Unified formatting via root `.editorconfig`.
@@ -80,7 +74,7 @@ ui/       Vite frontend, generated TypeScript bindings
 2. Ensure server tests pass: `cargo test`.
 3. If you changed Postgres persistence or reconnect behavior, also run `cargo test -p homectl-server --test postgres_runtime -- --test-threads=1` from `server/`.
 4. Ensure UI builds: `pnpm build` (or `npm run build`).
-5. Commit using conventional commit messages for automated release PRs.
+5. Use conventional commit messages.
 
 ## License
 MIT – see [LICENSE](LICENSE).
