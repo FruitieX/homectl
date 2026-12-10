@@ -1439,6 +1439,58 @@ impl AppState {
         });
     }
 
+    /// Write a manual helper value: the one path shared by routine writes and
+    /// the API. Returns the stored value and whether the helper is durable,
+    /// in which case the caller persists it to the database.
+    pub fn write_helper_value(
+        &mut self,
+        helper: &crate::types::automation_definition::HelperId,
+        value: serde_json::Value,
+    ) -> Result<
+        (crate::types::automation_value::HelperValueState, bool),
+        crate::core::helpers::HelperWriteError,
+    > {
+        let updated = self.helpers.set_value(helper, value)?;
+        crate::core::value_history::observe_helper(&helper.0, &updated.value);
+        let durable = self.record_durable_helper_value(helper, &updated);
+        self.refresh_routine_statuses();
+        self.schedule_ws_broadcast(SnapshotChanges {
+            helper_statuses: true,
+            routine_statuses: true,
+            ..SnapshotChanges::none()
+        });
+        Ok((updated, durable))
+    }
+
+    /// Mirror a durable helper's new value into the runtime config, which
+    /// exports and full helper reloads read. Returns whether the helper is
+    /// durable.
+    pub fn record_durable_helper_value(
+        &mut self,
+        helper: &crate::types::automation_definition::HelperId,
+        updated: &crate::types::automation_value::HelperValueState,
+    ) -> bool {
+        let durable = self.helpers.definition(helper).is_some_and(|definition| {
+            definition.persistence == crate::types::automation_value::HelperPersistence::Durable
+        });
+        if !durable {
+            return false;
+        }
+        let row = config_queries::HelperValueExportRow {
+            id: helper.0.clone(),
+            value: updated.value.clone(),
+            revision: updated.revision,
+        };
+        let rows = &mut self.runtime_config.helper_values;
+        if let Some(existing) = rows.iter_mut().find(|existing| existing.id == row.id) {
+            *existing = row;
+        } else {
+            rows.push(row);
+            rows.sort_by(|left, right| left.id.cmp(&right.id));
+        }
+        true
+    }
+
     /// Schedule a debounced WebSocket broadcast.
     ///
     /// Batches multiple state updates within 100ms into a single targeted

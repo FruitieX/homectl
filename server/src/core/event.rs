@@ -12,7 +12,6 @@ use crate::types::{
     },
     automation_source::LightProfile,
     automation_trace::{PlannedRunStatus, StepDisposition},
-    automation_value::HelperPersistence,
     color::DeviceColor,
     device::{Device, DeviceData, DeviceKey, DevicesState},
     dim::DimDescriptor,
@@ -965,15 +964,13 @@ pub async fn handle_event(state: &mut AppState, event: &Event) -> Result<EventOu
                 state_revision: *state_revision,
                 contract: ScriptOutputContract::ComputedSource,
             };
+            let mut durable = false;
             if let Some(updated) =
                 state.complete_helper(helper_id, &token, value.as_ref(), error.as_ref())
             {
                 crate::core::value_history::observe_helper(&helper_id.to_string(), &updated.value);
-                if state
-                    .helpers
-                    .definition(helper_id)
-                    .is_some_and(|definition| definition.persistence == HelperPersistence::Durable)
-                {
+                if state.record_durable_helper_value(helper_id, &updated) {
+                    durable = true;
                     outcome.push(DeferredEventWork::PersistHelperValue {
                         helper: helper_id.clone(),
                         value: updated.value,
@@ -983,6 +980,7 @@ pub async fn handle_event(state: &mut AppState, event: &Event) -> Result<EventOu
             }
             state.refresh_routine_statuses();
             let changes = SnapshotChanges {
+                runtime_config: durable,
                 helper_statuses: true,
                 routine_statuses: true,
                 ..SnapshotChanges::none()
@@ -1276,6 +1274,8 @@ pub async fn handle_event(state: &mut AppState, event: &Event) -> Result<EventOu
                         match state.schedule_spec(routine_id, *definition_revision, trigger) {
                             // K: lateness is not backlog. A skipped occurrence
                             // still runs; a bounded catch-up that is too late
+                            // is dropped, and the next occurrence is armed from
+                            // the current time either way.
                             // The deadline was armed on the monotonic clock. If
                             // the wall clock stepped back since, the occurrence
                             // is not due yet: arming below picks it again.
@@ -1288,8 +1288,6 @@ pub async fn handle_event(state: &mut AppState, event: &Event) -> Result<EventOu
                                      occurrence: trigger={trigger} due_at={due_wall_ms}"
                                 )
                             }
-                            // is dropped, and the next occurrence is armed from
-                            // the current time either way.
                             Some(spec)
                                 if state.schedule_within_lateness(&spec, fire.due_wall_ms) =>
                             {
@@ -1380,13 +1378,8 @@ fn apply_helper_write(
     value: &serde_json::Value,
     outcome: &mut EventOutcome,
 ) {
-    match state.helpers.set_value(helper, value.clone()) {
-        Ok(updated) => {
-            crate::core::value_history::observe_helper(&helper.to_string(), value);
-            let durable = state
-                .helpers
-                .definition(helper)
-                .is_some_and(|definition| definition.persistence == HelperPersistence::Durable);
+    match state.write_helper_value(helper, value.clone()) {
+        Ok((updated, durable)) => {
             if durable {
                 outcome.push(DeferredEventWork::PersistHelperValue {
                     helper: helper.clone(),
@@ -1394,14 +1387,12 @@ fn apply_helper_write(
                     revision: updated.revision,
                 });
             }
-            state.refresh_routine_statuses();
-            let changes = SnapshotChanges {
+            outcome.mark_snapshot_changes(SnapshotChanges {
+                runtime_config: durable,
                 helper_statuses: true,
                 routine_statuses: true,
                 ..SnapshotChanges::none()
-            };
-            state.schedule_ws_broadcast(changes);
-            outcome.mark_snapshot_changes(changes);
+            });
         }
         Err(error) => {
             warn!("Rejected helper write from v2 routine: {error}");
@@ -5511,8 +5502,6 @@ pub(crate) mod tests {
         );
     }
 
-        let clock = Arc::new(crate::core::clock::ManualClock::new(1_000_000));
-        state.clock = clock.clone();
     // K: a due calendar occurrence fires the routine and rearms the next one
     // from the current time.
     #[tokio::test]
@@ -5522,6 +5511,8 @@ pub(crate) mod tests {
         use crate::types::rule::RoutineId;
 
         let (mut state, _event_rx) = test_state();
+        let clock = Arc::new(crate::core::clock::ManualClock::new(1_000_000));
+        state.clock = clock.clone();
         state
             .devices
             .set_state(&lamp("mqtt", "lamp", false, 0.1), true, true);
@@ -5556,7 +5547,6 @@ pub(crate) mod tests {
             .expect("v2 status")
             .triggers
             .into_iter()
-        clock.set_wall_ms(wakeup.due_wall_ms);
             .find(|candidate| candidate.trigger_id == trigger)
             .expect("schedule trigger status");
         assert!(
@@ -5566,6 +5556,7 @@ pub(crate) mod tests {
         assert_eq!(trigger_status.due_wall_ms, Some(28_800_000));
         let generation = wakeup.generation;
 
+        clock.set_wall_ms(wakeup.due_wall_ms);
         handle_event(
             &mut state,
             &Event::TimerWakeup {
@@ -5588,6 +5579,15 @@ pub(crate) mod tests {
             .and_then(|status| status.v2.clone())
             .map(|v2| v2.matched_trigger_ids)
             .unwrap_or_default();
+        assert_eq!(matched, vec![trigger.clone()], "the occurrence fired");
+
+        let rearmed = state
+            .timers
+            .pending_schedule_generation(&owner, &trigger)
+            .expect("the next occurrence is armed");
+        assert!(rearmed > generation, "rearm starts a new generation");
+    }
+
     // K: a wakeup that arrives while the wall clock is still before the
     // occurrence (the clock stepped back after arming) does not fire; the same
     // occurrence is armed again and fires once when it comes due.
@@ -5671,13 +5671,58 @@ pub(crate) mod tests {
         );
     }
 
-        assert_eq!(matched, vec![trigger.clone()], "the occurrence fired");
+    // A durable helper written by a routine reaches the runtime config, so
+    // exports carry it and a full helper reload keeps it.
+    #[tokio::test]
+    async fn durable_helper_written_by_a_routine_survives_a_reload() {
+        use crate::types::{
+            automation_definition::HelperId,
+            automation_value::{HelperDefinition, HelperKind, HelperPersistence},
+        };
 
-        let rearmed = state
-            .timers
-            .pending_schedule_generation(&owner, &trigger)
-            .expect("the next occurrence is armed");
-        assert!(rearmed > generation, "rearm starts a new generation");
+        let (mut state, _event_rx) = test_state();
+        let mode = HelperId("mode".to_string());
+        state.runtime_config.helpers = vec![HelperDefinition {
+            id: mode.clone(),
+            name: "Mode".to_string(),
+            kind: HelperKind::Enum {
+                options: vec!["day".to_string(), "night".to_string()],
+            },
+            initial_value: serde_json::json!("day"),
+            persistence: HelperPersistence::Durable,
+            hidden: None,
+            compute: None,
+        }];
+        state.apply_runtime_helpers();
+
+        let outcome = handle_event(
+            &mut state,
+            &Event::RoutineSetHelper {
+                helper: mode.clone(),
+                value: serde_json::json!("night"),
+                causation: EventCausation::default(),
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            outcome.snapshot_changes().runtime_config,
+            "the snapshot that exports read is republished"
+        );
+        let exported: Vec<_> = state
+            .runtime_config
+            .helper_values
+            .iter()
+            .map(|row| (row.id.as_str(), row.value.clone()))
+            .collect();
+        assert_eq!(exported, vec![("mode", serde_json::json!("night"))]);
+
+        state.apply_runtime_helpers();
+        assert_eq!(
+            state.helpers.value(&mode),
+            Some(&serde_json::json!("night"))
+        );
     }
 
     // K: lateness is not backlog — a bounded catch-up occurrence too late to

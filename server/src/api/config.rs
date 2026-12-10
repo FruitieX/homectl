@@ -2569,45 +2569,9 @@ async fn set_helper_value(
             let value = value.clone();
             move |state| {
                 Box::pin(async move {
-                    let updated = state
-                        .helpers
-                        .set_value(&helper_id, value.clone())
+                    let (updated, durable) = state
+                        .write_helper_value(&helper_id, value)
                         .map_err(|error| error.to_string())?;
-                    crate::core::value_history::observe_helper(&helper_id.0, &value);
-                    let durable = state
-                        .helpers
-                        .definition(&helper_id)
-                        .is_some_and(|definition| {
-                            definition.persistence
-                                == crate::types::automation_value::HelperPersistence::Durable
-                        });
-                    if durable {
-                        let row = config_queries::HelperValueExportRow {
-                            id: helper_id.0.clone(),
-                            value: value.clone(),
-                            revision: updated.revision,
-                        };
-                        if let Some(existing) = state
-                            .runtime_config
-                            .helper_values
-                            .iter_mut()
-                            .find(|existing| existing.id == row.id)
-                        {
-                            *existing = row;
-                        } else {
-                            state.runtime_config.helper_values.push(row);
-                            state
-                                .runtime_config
-                                .helper_values
-                                .sort_by(|left, right| left.id.cmp(&right.id));
-                        }
-                    }
-                    state.refresh_routine_statuses();
-                    state.schedule_ws_broadcast(SnapshotChanges {
-                        helper_statuses: true,
-                        routine_statuses: true,
-                        ..SnapshotChanges::none()
-                    });
                     Ok::<_, String>((updated.revision, durable))
                 })
             }
