@@ -14,6 +14,10 @@
 //! * **CPU:** the child is spawned with `RLIMIT_CPU` of
 //!   [`SupervisorConfig::cpu_time_limit_secs`] seconds, so a runaway script is
 //!   also terminated by the kernel if the supervisor is stalled for any reason.
+//!   The kernel counts CPU time over the worker's whole life, so a worker is
+//!   replaced while idle once its invocations have used
+//!   [`SupervisorConfig::recycle_after`]; a healthy worker never reaches the
+//!   limit in the middle of an invocation.
 //! * **Memory:** the child is spawned with `RLIMIT_AS` of
 //!   [`SupervisorConfig::address_space_limit_bytes`] (default 256 MiB), which
 //!   the kernel enforces on address-space growth; allocation failures surface
@@ -46,7 +50,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, BufReader};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
@@ -100,7 +104,8 @@ pub struct SupervisorConfig {
     pub max_diagnostics_bytes: usize,
     /// Kernel `RLIMIT_AS` for each worker.
     pub address_space_limit_bytes: u64,
-    /// Kernel `RLIMIT_CPU` (seconds) for each worker.
+    /// Kernel `RLIMIT_CPU` (seconds) for each worker, counted over the
+    /// worker's whole life.
     pub cpu_time_limit_secs: u64,
     /// Extra worker arguments; only used by tests (e.g. `--test-mode`).
     pub extra_args: Vec<String>,
@@ -124,6 +129,13 @@ impl Default for SupervisorConfig {
 }
 
 impl SupervisorConfig {
+    /// Time a worker may spend on invocations before it is replaced: half of
+    /// the CPU limit. A worker runs one invocation at a time on one thread, so
+    /// the wall time of its invocations bounds the CPU time it has used.
+    pub fn recycle_after(&self) -> Duration {
+        Duration::from_secs(self.cpu_time_limit_secs) / 2
+    }
+
     fn validate(&self) -> Result<(), WorkerError> {
         if self.workers == 0 {
             return Err(WorkerError::Spawn {
@@ -287,6 +299,8 @@ struct Worker {
     stdout: BufReader<ChildStdout>,
     diagnostics: Arc<StdMutex<DiagnosticBuffer>>,
     stderr_task: JoinHandle<()>,
+    /// Wall time spent on invocations so far.
+    invocation_time: Duration,
 }
 
 /// A worker checked out of the pool.
@@ -507,7 +521,10 @@ impl JsWorkerPool {
                 .worker
                 .as_mut()
                 .expect("worker lease always holds a worker");
-            self.exchange(worker, &request).await
+            let started = Instant::now();
+            let outcome = self.exchange(worker, &request).await;
+            worker.invocation_time += started.elapsed();
+            outcome
         };
 
         match outcome {
@@ -674,6 +691,11 @@ impl JsWorkerPool {
     }
 
     async fn release(&self, worker: Worker) {
+        if worker.invocation_time >= self.config.recycle_after()
+            && !self.closed.load(Ordering::SeqCst)
+        {
+            return self.retire(worker).await;
+        }
         self.busy.fetch_sub(1, Ordering::SeqCst);
         if self.closed.load(Ordering::SeqCst) {
             let generation = worker.generation;
@@ -685,7 +707,7 @@ impl JsWorkerPool {
         self.notify.notify_one();
     }
 
-    /// Kill and reap a faulted worker, then eagerly replace it.
+    /// Kill and reap a faulted or used-up worker, then eagerly replace it.
     async fn retire(&self, worker: Worker) {
         let generation = worker.generation;
         let _ = worker.terminate().await;
@@ -780,6 +802,7 @@ impl JsWorkerPool {
             stdout: BufReader::new(stdout),
             diagnostics,
             stderr_task,
+            invocation_time: Duration::ZERO,
         })
     }
 
@@ -896,6 +919,8 @@ mod tests {
         );
         assert_eq!(config.address_space_limit_bytes, 256 * 1024 * 1024);
         assert_eq!(config.cpu_time_limit_secs, 5);
+        assert_eq!(config.recycle_after(), Duration::from_millis(2_500));
+        assert!(config.invocation_timeout < config.recycle_after());
         assert!(config.max_diagnostics_bytes > 0);
         assert!(config.max_request_bytes >= protocol::MAX_CONTEXT_BYTES);
     }

@@ -744,6 +744,37 @@ async fn s09_validation_and_preview_work_uses_the_same_limits() {
     pool.shutdown().await;
 }
 
+// RLIMIT_CPU counts CPU time over a worker's whole life. A worker is replaced
+// between invocations before it gets there, so no invocation is lost to it.
+#[tokio::test]
+async fn long_lived_worker_is_recycled_before_the_cpu_limit() {
+    let mut config = test_config(1);
+    config.cpu_time_limit_secs = 1;
+    config.invocation_timeout = Duration::from_secs(10);
+    let pool = JsWorkerPool::new(config).await.unwrap();
+
+    let first_pids = pool.worker_pids();
+    let script = "let total = 0; for (let i = 0; i < 20000; i++) { total += i; } return total;";
+    let start = Instant::now();
+    let mut invocations = 0u32;
+    while start.elapsed() < Duration::from_secs(4) {
+        invocations += 1;
+        let value = pool
+            .execute(script, serde_json::Value::Null)
+            .await
+            .unwrap_or_else(|error| panic!("invocation {invocations} failed: {error}"));
+        assert_eq!(value, json!(199_990_000));
+    }
+
+    assert_ne!(
+        pool.worker_pids(),
+        first_pids,
+        "the worker was replaced while idle"
+    );
+    assert_eq!(pool.worker_pids().len(), 1);
+    pool.shutdown().await;
+}
+
 #[tokio::test]
 async fn script_errors_keep_the_worker_healthy() {
     let pool = test_pool(1).await;
