@@ -709,10 +709,12 @@ impl JsWorkerPool {
 
     /// Kill and reap a faulted or used-up worker, then eagerly replace it.
     async fn retire(&self, worker: Worker) {
+        // Release the pool slot before awaiting: a caller cancelled during
+        // terminate would otherwise leave `busy` incremented for good.
+        self.busy.fetch_sub(1, Ordering::SeqCst);
         let generation = worker.generation;
         let _ = worker.terminate().await;
         self.unregister_pid(generation);
-        self.busy.fetch_sub(1, Ordering::SeqCst);
 
         let mut idle = self.idle.lock().await;
         if idle.len() + self.busy.load(Ordering::SeqCst) < self.config.workers {
