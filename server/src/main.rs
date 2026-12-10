@@ -127,7 +127,20 @@ async fn run() -> Result<(), Box<dyn Error>> {
     match &cli.command {
         Some(Command::Simulate(args)) => run_simulation(&cli, args).await,
         Some(Command::Convert(args)) => run_convert(&cli, args).await,
-        None => run_server(&cli).await,
+        None => {
+            // As PID 1 in a container SIGTERM has no default action, so without
+            // this every pod stop waits out the grace period and is killed.
+            let mut sigterm =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+            tokio::select! {
+                result = run_server(&cli) => result,
+                _ = sigterm.recv() => {
+                    info!("SIGTERM received, exiting");
+                    Ok(())
+                }
+                _ = tokio::signal::ctrl_c() => Ok(()),
+            }
+        }
     }
 }
 
