@@ -1959,7 +1959,7 @@ fn timezone_error(timezone: &str) -> Result<(), String> {
     if timezone.trim() != timezone || timezone.is_empty() {
         return Err("expected a non-empty trimmed name".to_string());
     }
-    if timezone.eq_ignore_ascii_case("utc") || timezone.eq_ignore_ascii_case("gmt") {
+    if super::calendar::parse_schedule_zone(timezone).is_some() {
         return Ok(());
     }
     if timezone.starts_with('+') || timezone.starts_with('-') {
@@ -1968,10 +1968,7 @@ fn timezone_error(timezone: &str) -> Result<(), String> {
             .map(|_| ())
             .map_err(|error| error.to_string());
     }
-    timezone
-        .parse::<chrono_tz::Tz>()
-        .map(|_| ())
-        .map_err(|_| "unknown IANA timezone".to_string())
+    Err("unknown IANA timezone".to_string())
 }
 
 /// Whether a native action's invoke mode awaits completion (reserved for P05).

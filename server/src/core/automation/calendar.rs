@@ -41,8 +41,12 @@ pub enum ScheduleZone {
     Fixed(chrono::FixedOffset),
 }
 
-/// Parse a stored zone name the same way compile validation does.
+/// Parse a stored zone name. Compile validation and arming both go through
+/// this, so a name that validates always arms.
 pub fn parse_schedule_zone(name: &str) -> Option<ScheduleZone> {
+    if name.eq_ignore_ascii_case("utc") || name.eq_ignore_ascii_case("gmt") {
+        return Some(ScheduleZone::Tz(Tz::UTC));
+    }
     if let Ok(zone) = name.parse::<Tz>() {
         return Some(ScheduleZone::Tz(zone));
     }
@@ -53,6 +57,13 @@ pub fn parse_schedule_zone(name: &str) -> Option<ScheduleZone> {
 }
 
 impl ScheduleZone {
+    fn civil_at(&self, instant: DateTime<Utc>) -> NaiveDateTime {
+        match self {
+            ScheduleZone::Tz(zone) => instant.with_timezone(zone).naive_local(),
+            ScheduleZone::Fixed(offset) => instant.with_timezone(offset).naive_local(),
+        }
+    }
+
     /// Civil time of an instant in this zone. Computed sources evaluate
     /// against this injected local time (P11).
     pub fn local_time_at(&self, instant: DateTime<Utc>) -> chrono::NaiveTime {
@@ -112,11 +123,13 @@ pub fn next_cron_occurrence(
         .build();
     let parsed = parser.parse(cron).map_err(|error| error.to_string())?;
 
-    let mut cursor = after;
-    let mut inclusive = false;
+    // croner iterates civil time, so the scan starts at the zone's civil time
+    // of `after`. No earlier civil time can resolve to a later instant: a
+    // repeated fall-back local resolves to its earlier instant.
+    let mut cursor = zone.civil_at(after).and_utc();
     for _ in 0..MAX_CANDIDATES {
         let candidate = parsed
-            .find_next_occurrence(&cursor, inclusive)
+            .find_next_occurrence(&cursor, false)
             .map_err(|error| error.to_string())?;
         let civil = candidate.naive_utc();
         if let Some(instant) = resolve_civil(zone, civil) {
@@ -127,7 +140,6 @@ pub fn next_cron_occurrence(
         // The candidate resolved before the reference instant (fall-back
         // shift) or does not exist (spring-forward skip); keep scanning.
         cursor = candidate;
-        inclusive = false;
     }
     Ok(None)
 }
@@ -187,6 +199,60 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(across.instant, utc("2026-01-01T13:00:00Z"));
+    }
+
+    #[test]
+    fn zones_west_of_utc_keep_todays_occurrence() {
+        let zone = parse_schedule_zone("America/New_York").unwrap();
+        // 08:30 local: today's 09:00 is still ahead.
+        let next = next_cron_occurrence("0 0 9 * * *", zone, utc("2026-01-01T13:30:00Z"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.instant, utc("2026-01-01T14:00:00Z"));
+
+        let fixed = parse_schedule_zone("-05:00").unwrap();
+        let next = next_cron_occurrence("0 0 9 * * *", fixed, utc("2026-01-01T13:30:00Z"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.instant, utc("2026-01-01T14:00:00Z"));
+    }
+
+    #[test]
+    fn dense_schedules_east_of_utc_have_a_next_occurrence() {
+        let zone = parse_schedule_zone("Europe/Helsinki").unwrap();
+        for after in ["2026-01-01T12:00:00Z", "2026-07-01T12:00:00Z"] {
+            let after = utc(after);
+            let every_second = next_cron_occurrence("* * * * * *", zone, after)
+                .unwrap()
+                .expect("every second has a next occurrence");
+            assert_eq!(every_second.instant, after + chrono::Duration::seconds(1));
+            let every_other = next_cron_occurrence("*/2 * * * * *", zone, after)
+                .unwrap()
+                .expect("every other second has a next occurrence");
+            assert_eq!(every_other.instant, after + chrono::Duration::seconds(2));
+        }
+    }
+
+    #[test]
+    fn dense_schedules_resume_after_a_repeated_fall_back_hour() {
+        let zone = parse_schedule_zone("Europe/Helsinki").unwrap();
+        // 03:15 local on the second pass through the repeated hour.
+        let next = next_cron_occurrence("* * * * * *", zone, utc("2026-10-25T01:15:00Z"))
+            .unwrap()
+            .expect("the schedule resumes when the repeated hour ends");
+        assert_eq!(next.instant, utc("2026-10-25T02:00:00Z"));
+    }
+
+    #[test]
+    fn utc_and_gmt_parse_in_any_case() {
+        for name in ["utc", "Utc", "UTC", "gmt", "Gmt", "GMT"] {
+            assert_eq!(
+                parse_schedule_zone(name),
+                Some(ScheduleZone::Tz(Tz::UTC)),
+                "{name}"
+            );
+        }
+        assert_eq!(parse_schedule_zone("Mars/Olympus"), None);
     }
 
     #[test]

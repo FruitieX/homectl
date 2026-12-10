@@ -116,6 +116,19 @@ mod tests {
     }
 
     #[test]
+    fn utc_and_gmt_resolve_in_any_case() {
+        let from = instant("2026-01-01T00:00:00Z");
+        for name in ["utc", "Utc", "gmt", "GMT"] {
+            let spec = schedule(Some("0 0 18 * * *"), None, Some(name));
+            assert_eq!(
+                preview_occurrences(&spec, from, 1),
+                Ok(vec![instant("2026-01-01T18:00:00Z")]),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn previews_are_clamped_to_the_maximum() {
         let spec = schedule(None, Some(1_000), None);
         let occurrences = preview_occurrences(&spec, 0, 100).unwrap();
