@@ -27,7 +27,7 @@ path = "src/bin/script-worker.rs"
 base64 = "=0.23.1"
 byteorder = "=1.5.1"
 bytes = "=1.12.2"
-chrono = { version = "=0.4.45", features = ["serde"] }
+chrono = { version = "=0.4.46", features = ["serde"] }
 derive_more = { version = "=2.1.1", features = ["display", "from", "into"] }
 futures = "=0.3.34"
 serde = { version = "=1.0.230", features = ["derive"] }
