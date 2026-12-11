@@ -106,7 +106,7 @@
     "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   },
   "version": "1.0.0"
 }
