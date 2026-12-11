@@ -58,7 +58,7 @@
     "@visx/shape": "4.0.0",
     "@visx/tooltip": "4.0.0",
     "@visx/zoom": "4.0.0",
-    "canvas": "3.2.3",
+    "canvas": "3.2.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
