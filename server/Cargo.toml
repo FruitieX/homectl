@@ -38,7 +38,7 @@ rand = "=0.10.5"
 ring = "=0.17.14"
 warp = { version = "=0.4.4", features = ["server", "websocket", "multipart"] }
 serde_path_to_error = "=0.1.20"
-tokio = { version = "=1.54.1", features = ["full"] }
+tokio = { version = "=1.54.2", features = ["full"] }
 futures-util = "=0.3.34"
 tokio-stream = "=0.1.19"
 itertools = "=0.15.0"
@@ -102,7 +102,7 @@ tokio-console = ["dep:console-subscriber"]
 [dev-dependencies]
 http-body-util = "=0.1.5"
 datatest-stable = "=0.3.3"
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.54.2", features = ["test-util"] }
 reqwest = { version = "=0.13.5", features = ["blocking", "json"] }
 warp = { version = "=0.4.4", features = ["test"] }
 testcontainers = { version = "=0.28.0", features = ["blocking"] }
