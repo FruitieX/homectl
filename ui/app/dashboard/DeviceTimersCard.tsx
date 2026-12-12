@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LoaderCircle, Plus, Square, Trash2, Unplug } from 'lucide-react';
+import type { HeatingModel } from '@/bindings/HeatingModel';
+import type { ReadyByTemperature } from '@/bindings/ReadyByTemperature';
 import type { UserTimerDefinition } from '@/bindings/UserTimerDefinition';
 import type { UserTimerEntry } from '@/bindings/UserTimerEntry';
 import type { UserTimers } from '@/bindings/UserTimers';
@@ -16,6 +18,7 @@ import { useDevicesState } from '@/hooks/websocket';
 import { cn } from '@/lib/cn';
 import { NO_DRAW_WATTS, noPowerDraw, rawNumber } from '@/lib/devicePower';
 import { createUuid } from '@/lib/uuid';
+import { warmAtMs } from '@/lib/warmupEstimate';
 import { Button } from '@/ui/primitives/button';
 import { Input } from '@/ui/primitives/input';
 import { ResponsiveOverlay } from '@/ui/primitives/responsive-overlay';
@@ -61,6 +64,55 @@ function clock(ms: number, zone?: string) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+/**
+ * When a heater switched on by hand will be warm, from the target of its
+ * ready-by timer and the learned warm-up model; undefined without either.
+ */
+function manualWarmUp({
+  timers,
+  models,
+  deviceKey,
+  devices,
+  onSinceMs,
+}: {
+  timers: UserTimerEntry[];
+  models: HeatingModel[] | undefined;
+  deviceKey: string;
+  devices: ReturnType<typeof useDevicesState>;
+  onSinceMs: number | undefined;
+}) {
+  if (timers.some((t) => t.runtime.active)) return;
+  let temperature: ReadyByTemperature | undefined;
+  for (const t of timers) {
+    const s = t.definition.schedule;
+    if (s.kind === 'ready_by' && s.temperature) {
+      temperature = s.temperature;
+      break;
+    }
+  }
+  if (!temperature) return;
+  const { sensor_key, reading, target } = temperature;
+  const model = models?.find(
+    (m) =>
+      m.device_key === deviceKey &&
+      m.sensor_key === sensor_key &&
+      m.reading === reading,
+  );
+  const current = readingValue(devices, temperature);
+  if (!model || model.runs === 0 || current === undefined) return;
+  const at = warmAtMs({
+    current,
+    target,
+    rate: model.rate_per_minute,
+    lag: model.lag_minutes,
+    onSinceMs,
+    nowMs: Date.now(),
+  });
+  return at === null
+    ? `At the ${target} °C target`
+    : `${target} °C by about ${clock(at)}`;
 }
 
 /** The soonest thing the device's timers will do, in a few words. */
@@ -140,6 +192,15 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
     watts,
     on ? controllable?.requested_at_ms : undefined,
   );
+  const warmUp = on
+    ? manualWarmUp({
+        timers,
+        models: api.data?.heating_models,
+        deviceKey,
+        devices,
+        onSinceMs: controllable?.requested_at_ms ?? undefined,
+      })
+    : undefined;
   const icon = timers[0]?.definition.icon ?? 'plug';
   const title = widget.title || device?.name || 'Device';
 
@@ -214,7 +275,7 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
             </span>
           ) : (
             <span className="block truncate text-xs text-muted-foreground">
-              {api.isPending ? 'Loading timers…' : nextUp(timers)}
+              {api.isPending ? 'Loading timers…' : (warmUp ?? nextUp(timers))}
             </span>
           )}
         </span>

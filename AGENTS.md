@@ -112,7 +112,9 @@ from every complete run of the heater, timer-started or manual, and stored as
 and one switch-off per run); warm-ups are at least 10 minutes, a start with less
 time left is skipped, and without a sensor reading in the last 3 hours (the car
 is elsewhere) the heater stays off. The `device_timers` dashboard widget toggles one device on tap
-and opens that device's timers on long press.
+and opens that device's timers on long press; while the device is on without
+an active timer, it estimates when the ready-by timer's target temperature is
+reached from the learned model (`ui/lib/warmupEstimate.ts`).
 
 ### State actor & runtime snapshot
 The server uses an actor-model architecture for `AppState`:
