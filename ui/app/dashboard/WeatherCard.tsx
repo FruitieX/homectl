@@ -346,7 +346,6 @@ export const WeatherCard = ({ widget }: { widget?: DashboardWidget }) => {
   const [activeTab, setActiveTab] = useState(0);
   const modalBodyRef = useRef<HTMLDivElement>(null);
 
-  const tempSensors = useTempSensorsQuery(sensorPath);
   const { catalog } = useSensorCatalog();
   // Only an explicit choice or the outdoor group identifies an outdoor sensor.
   // An unclassified sensor may be indoors; otherwise use the forecast value.
@@ -354,6 +353,18 @@ export const WeatherCard = ({ widget }: { widget?: DashboardWidget }) => {
     configuredOutdoorSensorId ||
     catalog?.groups.find((group) => group.id === 'outdoor')?.sensorIds[0] ||
     '';
+  // Only the outdoor sensor's latest reading is shown: request just that
+  // sensor's last hour, not every sensor's history (about 1 MB a minute).
+  const tempSensors = useTempSensorsQuery(
+    sensorPath === '/api/influxdb/temp-sensors'
+      ? buildDashboardWidgetProxyPath(sensorPath, {
+          device_ids: outdoorSensorId,
+          range: '-1h',
+          window: '10m',
+        })
+      : sensorPath,
+    outdoorSensorId !== '',
+  );
   const latestFrontyardTemp = latestTemperature(
     tempSensors,
     outdoorSensorId,

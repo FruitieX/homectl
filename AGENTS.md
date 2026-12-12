@@ -201,6 +201,12 @@ pnpm tsc                            # Type check
 ### Default Port
 Server runs on port **45289** by default.
 
+### Compression
+JSON responses from `/api/v1` and the dashboard widget feeds are gzipped for
+clients that send `Accept-Encoding: gzip` (`server/src/api/compression.rs`).
+Wall displays poll those feeds every minute over Wi-Fi, so keep widget
+responses small: request only the sensors and range a card shows.
+
 ### WebSocket
 Real-time updates available via WebSocket connection for device state changes and events.
 

@@ -9,6 +9,7 @@ use serde::Serialize;
 
 mod actions;
 pub mod auth;
+mod compression;
 pub mod config;
 pub mod device_commands;
 mod devices;
@@ -116,6 +117,7 @@ pub fn init_api(
         )
         .map(Reply::into_response)
         .boxed();
+    let api = compression::gzip_json(api);
 
     let auth_mode = crate::auth::AuthMode::from_env();
 
@@ -124,7 +126,7 @@ pub fn init_api(
         .boxed();
     let health = health(&snapshot).map(Reply::into_response).boxed();
     let ui_config = ui_config_route(snapshot.clone());
-    let widgets = widgets::widgets(snapshot);
+    let widgets = compression::gzip_json(widgets::widgets(snapshot));
 
     let mut routes = ws
         .or(api)

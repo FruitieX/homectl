@@ -2196,6 +2196,7 @@ dependencies = [
  "derive_more",
  "env_logger",
  "eyre",
+ "flate2",
  "futures",
  "futures-util",
  "http-body-util",

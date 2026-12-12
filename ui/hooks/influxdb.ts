@@ -113,6 +113,7 @@ const normalizeSensorRows = (value: unknown): SensorRow[] => {
 
 export const useTempSensorsResource = (
   endpointPath = '/api/influxdb/temp-sensors',
+  enabled = true,
 ) => {
   const { apiEndpoint } = useAppConfig();
   const previousRows = useRef<SensorRow[]>([]);
@@ -123,6 +124,8 @@ export const useTempSensorsResource = (
   }
   const query = useWidgetResource<unknown>(
     resolveDashboardWidgetUrl(apiEndpoint, endpointPath),
+    undefined,
+    enabled,
   );
   const rows = useMemo(() => normalizeSensorRows(query.data), [query.data]);
   const stableRows = useMemo(() => {
@@ -145,7 +148,8 @@ export const useTempSensorsResource = (
 
 export const useTempSensorsQuery = (
   endpointPath = '/api/influxdb/temp-sensors',
-) => useTempSensorsResource(endpointPath).rows;
+  enabled = true,
+) => useTempSensorsResource(endpointPath, enabled).rows;
 
 export const useSensorData = (
   optionsOrEndpoint: string | SensorDataOptions = '/api/influxdb/temp-sensors',
