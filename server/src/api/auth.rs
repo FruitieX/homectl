@@ -505,7 +505,8 @@ async fn pair_approve(auth: &Auth, request: &Request) -> Result<Response, Respon
     };
     let (record, token) = auth
         .devices
-        .create(&name, &approver, pairing.user_agent.clone());
+        .create(&name, &approver, pairing.user_agent.clone())
+        .await;
     if !auth
         .pairings
         .approve(&body.code, record.id.clone(), name.clone(), token)
@@ -562,7 +563,7 @@ async fn rename_device(auth: &Auth, request: &Request, id: &str) -> Result<Respo
     let Some(name) = clean_name(body.name.as_deref()) else {
         return Err(error(StatusCode::BAD_REQUEST, "name is required"));
     };
-    match auth.devices.rename(id, &name) {
+    match auth.devices.rename(id, &name).await {
         Some(record) => Ok(response(
             StatusCode::OK,
             json!({ "device": device_json(&record) }),

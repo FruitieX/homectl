@@ -60,24 +60,30 @@ fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
+/// Write a device record to the database, if one is connected.
+async fn save(record: &DeviceRecord) {
+    if !is_db_connected() {
+        return;
+    }
+    let document = match serde_json::to_string(record) {
+        Ok(document) => document,
+        Err(error) => {
+            warn!("Failed to serialize paired device {}: {error}", record.id);
+            return;
+        }
+    };
+    if let Err(error) = config_queries::db_save_auth_device_document(&record.id, &document).await {
+        warn!("Failed to persist paired device {}: {error}", record.id);
+    }
+}
+
+/// Save a device record in the background (for last-seen updates, which must
+/// not slow down authentication).
 fn persist(record: DeviceRecord) {
     if !is_db_connected() {
         return;
     }
-    tokio::spawn(async move {
-        let document = match serde_json::to_string(&record) {
-            Ok(document) => document,
-            Err(error) => {
-                warn!("Failed to serialize paired device {}: {error}", record.id);
-                return;
-            }
-        };
-        if let Err(error) =
-            config_queries::db_save_auth_device_document(&record.id, &document).await
-        {
-            warn!("Failed to persist paired device {}: {error}", record.id);
-        }
-    });
+    tokio::spawn(async move { save(&record).await });
 }
 
 /// Result of looking up a device token.
@@ -170,7 +176,9 @@ impl DeviceStore {
     }
 
     /// Create a device and return its record and plaintext token.
-    pub fn create(
+    /// The record is saved before this returns, so a device that has
+    /// received its credential survives an immediate restart.
+    pub async fn create(
         &self,
         name: &str,
         created_by: &str,
@@ -195,7 +203,7 @@ impl DeviceStore {
                 cookie_renewed: Some(Instant::now()),
             },
         );
-        persist(record.clone());
+        save(&record).await;
         (record, token)
     }
 
@@ -211,13 +219,14 @@ impl DeviceStore {
         records
     }
 
-    pub fn rename(&self, id: &str, name: &str) -> Option<DeviceRecord> {
-        let mut entries = self.entries.lock().unwrap();
-        let entry = entries.values_mut().find(|entry| entry.record.id == id)?;
-        entry.record.name = name.to_string();
-        let record = entry.record.clone();
-        drop(entries);
-        persist(record.clone());
+    pub async fn rename(&self, id: &str, name: &str) -> Option<DeviceRecord> {
+        let record = {
+            let mut entries = self.entries.lock().unwrap();
+            let entry = entries.values_mut().find(|entry| entry.record.id == id)?;
+            entry.record.name = name.to_string();
+            entry.record.clone()
+        };
+        save(&record).await;
         Some(record)
     }
 
@@ -473,14 +482,19 @@ mod tests {
     #[tokio::test]
     async fn device_tokens_authenticate_until_revoked() {
         let store = DeviceStore::default();
-        let (record, token) = store.create("Kitchen tablet", "rasse", Some("UA".into()));
+        let (record, token) = store
+            .create("Kitchen tablet", "rasse", Some("UA".into()))
+            .await;
         assert!(token.starts_with(DEVICE_TOKEN_PREFIX));
         assert_ne!(record.token_hash, token);
         let found = store.lookup(&token, Some("192.168.1.9")).unwrap();
         assert_eq!(found.id, record.id);
         assert_eq!(store.list()[0].last_seen_ip.as_deref(), Some("192.168.1.9"));
         assert!(store.lookup("hcd_other", None).is_none());
-        assert_eq!(store.rename(&record.id, "Hallway").unwrap().name, "Hallway");
+        assert_eq!(
+            store.rename(&record.id, "Hallway").await.unwrap().name,
+            "Hallway"
+        );
         assert!(store.revoke(&record.id).await.is_some());
         assert!(store.lookup(&token, None).is_none());
         assert!(!store.contains_id(&record.id));

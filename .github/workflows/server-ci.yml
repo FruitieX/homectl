@@ -160,7 +160,7 @@ jobs:
   # goes out ahead of failing tests. The build reuses the layers cached above.
   publish:
     name: Push unified image & deploy
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [check, test, fmt, clippy, auth-e2e, ui, build-image]
     runs-on: ubuntu-latest
     permissions:

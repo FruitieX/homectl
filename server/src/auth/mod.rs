@@ -588,7 +588,7 @@ mod tests {
             .is_none());
 
         // Device via cookie and bearer; revocation ends both.
-        let (record, token) = auth.devices.create("Tablet", "rasse", None);
+        let (record, token) = auth.devices.create("Tablet", "rasse", None).await;
         let via_cookie = auth
             .authenticate(
                 &headers(&[("cookie", format!("other=1; {DEVICE_COOKIE}={token}"))]),
