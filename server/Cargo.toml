@@ -43,7 +43,7 @@ serde_path_to_error = "=0.1.20"
 tokio = { version = "=1.54.2", features = ["full"] }
 futures-util = "=0.3.34"
 tokio-stream = "=0.1.19"
-itertools = "=0.15.0"
+itertools = "=0.16.0"
 sqlx = { version = "=0.9.1", features = [
   "runtime-tokio",
   "tls-rustls",
