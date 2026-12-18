@@ -97,7 +97,7 @@
     "@types/deep-equal": "1.0.4",
     "@types/lodash": "4.17.28",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "oxlint": "1.97.0",
