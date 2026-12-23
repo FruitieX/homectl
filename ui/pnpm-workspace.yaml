@@ -2,7 +2,7 @@ overrides:
   '@types/react': 19.3.4
   '@types/react-dom': 19.3.0
   # patched releases for open advisories (monaco-editor -> dompurify, colorthief -> sharp)
-  dompurify: 3.5.1
+  dompurify: 3.5.2
   sharp: 0.35.6
 
 # canvas and sharp are optional native extras; the app and its tests run without
