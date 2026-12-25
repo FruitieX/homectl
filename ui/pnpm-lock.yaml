@@ -165,8 +165,8 @@ importers:
         specifier: 11.2.16
         version: 11.2.16
       jotai:
-        specifier: 3.1.0
-        version: 3.1.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: 3.1.1
+        version: 3.1.1(@types/react@19.3.4)(react@19.3.1)
       lodash:
         specifier: 4.18.1
         version: 4.18.1
@@ -2171,8 +2171,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jotai@3.1.0:
-    resolution: {integrity: sha512-WF8XycAynX1HqDuJuyG8RVqN/oXhXB6ZAbBXkvFt32zlpdlUMZT7I2jRbDqCOP42QCYmuBUiCfpWGl39o1sTfg==}
+  jotai@3.1.1:
+    resolution: {integrity: sha512-OZATUSwNk0hUXpfLyJ8MfWB+nV0a6KeYMTbPKgycteYXB7RzS4wChhJdYM1ZSAxc3s65gK1EIi5gZMhUZdHMWw==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@types/react': 19.3.4
@@ -4617,7 +4617,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jotai@3.1.0(@types/react@19.3.4)(react@19.3.1):
+  jotai@3.1.1(@types/react@19.3.4)(react@19.3.1):
     optionalDependencies:
       '@types/react': 19.3.4
       react: 19.3.1
