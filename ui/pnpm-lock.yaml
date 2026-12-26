@@ -162,8 +162,8 @@ importers:
         specifier: 2.2.1
         version: 2.2.1
       immer:
-        specifier: 11.2.16
-        version: 11.2.16
+        specifier: 11.2.26
+        version: 11.2.26
       jotai:
         specifier: 3.1.1
         version: 3.1.1(@types/react@19.3.4)(react@19.3.1)
@@ -2065,8 +2065,8 @@ packages:
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
 
-  immer@11.2.16:
-    resolution: {integrity: sha512-6bHcAbK1Wi2iAzaFWu7BYJc0h8GZPRjl30oMsdsWMJEdgi/2T3FdNz+q2I+yXRvz6JXG9a1eTCMkdLUYXimp+w==}
+  immer@11.2.26:
+    resolution: {integrity: sha512-NHZ1azJ8XTJY0eShnZuSFlvWY+jwtmpx1J69sXHssT9Fl9teTT1en/Majtd/2Ya6JlQwdlwBgKXECybMjgPdqw==}
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
@@ -4517,7 +4517,7 @@ snapshots:
 
   ieee754@1.2.1: {}
 
-  immer@11.2.16: {}
+  immer@11.2.26: {}
 
   inherits@2.0.4: {}
 
