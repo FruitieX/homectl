@@ -1553,7 +1553,9 @@ mod tests {
         let (mut devices, mut rx) = test_devices();
         let external_updates = |rx: &mut crate::types::event::RxEventChannel| {
             std::iter::from_fn(|| rx.try_recv().ok())
-                .filter(|event| matches!(event, crate::types::event::Event::SetExternalState { .. }))
+                .filter(|event| {
+                    matches!(event, crate::types::event::Event::SetExternalState { .. })
+                })
                 .count()
         };
         let robot = |power: bool, status: &str| {
