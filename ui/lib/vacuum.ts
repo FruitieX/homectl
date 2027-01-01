@@ -16,6 +16,8 @@ export type Vacuum = {
   status: string;
   routine?: string;
   battery?: number;
+  /** Rough percentage of the whole run, 0 to 100. */
+  progress?: number;
   /** When the run should be done, in Unix milliseconds. */
   finishAt?: number;
   /** What needs someone's attention at the robot or its dock. */
@@ -41,6 +43,8 @@ export function readVacuum(key: string, device: Device | undefined): Vacuum {
   const waiting = typeof raw.power === 'boolean' && raw.power !== running;
   const number = (value: unknown) =>
     typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  const progress =
+    reachable && running && !waiting ? number(raw.progress) : undefined;
   return {
     key,
     name: device?.name ?? key,
@@ -56,6 +60,10 @@ export function readVacuum(key: string, device: Device | undefined): Vacuum {
         : (text(raw.status) ?? (running ? 'Cleaning' : 'Off')),
     routine: text(raw.routine),
     battery: number(raw.battery),
+    progress:
+      progress === undefined
+        ? undefined
+        : Math.round(Math.min(100, Math.max(0, progress))),
     finishAt:
       reachable && running && !waiting ? number(raw.finish_at) : undefined,
     problem: text(raw.problem),

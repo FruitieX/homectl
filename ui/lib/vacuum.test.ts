@@ -96,3 +96,14 @@ test('shows an estimated finish only while it is ahead and the robot runs', () =
   const stopping = readVacuum('a', device('A', false, raw));
   assert.equal(stopping.finishAt, undefined);
 });
+
+test('shows progress only while the robot runs, within 0 to 100', () => {
+  const read = (on: boolean, progress: unknown, reachable = true) =>
+    readVacuum('a', device('A', on, { power: true, reachable, progress }))
+      .progress;
+  assert.equal(read(true, 45.4), 45);
+  assert.equal(read(true, 130), 100);
+  assert.equal(read(true, null), undefined);
+  assert.equal(read(true, 45, false), undefined);
+  assert.equal(read(false, 45), undefined);
+});

@@ -114,7 +114,8 @@ time left is skipped, and without a sensor reading in the last 3 hours (the car
 is elsewhere) the heater stays off. The `device_timers` dashboard widget toggles one device on tap
 and opens that device's timers on long press; while the device is on without
 an active timer, it estimates when the ready-by timer's target temperature is
-reached from the learned model (`ui/lib/warmupEstimate.ts`).
+reached from the learned model (`ui/lib/warmupEstimate.ts`). A bar along the
+bottom edge shows the elapsed share of that warm-up or of the running timer.
 
 ### Robot vacuums
 On/off MQTT devices that end their job by themselves, so they must be

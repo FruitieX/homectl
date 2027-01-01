@@ -21,6 +21,7 @@ import {
 } from '@/lib/vacuum';
 import { Button } from '@/ui/primitives/button';
 import { ResponsiveOverlay } from '@/ui/primitives/responsive-overlay';
+import { ProgressBar } from '@/ui/ProgressBar';
 import { DashboardCard } from './WidgetChrome';
 
 /** Robot vacuums on one tile; a tap opens a dialog to start or stop each. */
@@ -42,6 +43,7 @@ export function VacuumsCard({ widget }: { widget: DashboardWidget }) {
   const running = vacuums.some((v) => v.running);
   const pending = vacuums.some((v) => v.pending);
   const problem = vacuums.find((v) => v.problem || v.message);
+  const inProgress = vacuums.filter((v) => v.progress !== undefined);
   const summary = devices ? summarizeVacuums(vacuums, Date.now()) : 'Loading…';
 
   return (
@@ -52,7 +54,7 @@ export function VacuumsCard({ widget }: { widget: DashboardWidget }) {
         aria-haspopup="dialog"
         aria-label={`${title}: ${summary}. Open to start or stop.`}
         className={cn(
-          'flex h-full min-h-0 w-full select-none items-center gap-3 p-4 text-left transition-colors',
+          'relative flex h-full min-h-0 w-full select-none items-center gap-3 p-4 text-left transition-colors',
           running ? 'bg-primary/15' : 'hover:bg-muted/50',
         )}
       >
@@ -77,6 +79,19 @@ export function VacuumsCard({ widget }: { widget: DashboardWidget }) {
             </span>
           )}
         </span>
+        {/* Along the card's bottom edge, side by side when several run. */}
+        {inProgress.length > 0 && (
+          <span className="absolute inset-x-0 bottom-0 flex gap-1">
+            {inProgress.map((v) => (
+              <ProgressBar
+                key={v.key}
+                label={v.name}
+                progress={v.progress ?? 0}
+                className="flex-1"
+              />
+            ))}
+          </span>
+        )}
       </button>
       <ResponsiveOverlay
         open={open}
@@ -124,6 +139,18 @@ function VacuumRow({
           {v.status}
           {finish && `, ${finish}`}
         </div>
+        {v.progress !== undefined && (
+          <div className="my-1.5 flex items-center gap-2">
+            <ProgressBar
+              label={v.name}
+              progress={v.progress}
+              className="flex-1 rounded-full"
+            />
+            <span className="text-xs tabular-nums text-muted-foreground">
+              ~{v.progress}%
+            </span>
+          </div>
+        )}
         {details.length > 0 && (
           <div className="truncate text-xs text-muted-foreground">
             {details.join(' · ')}

@@ -38,12 +38,13 @@ power state it reads these fields of the MQTT message, all optional:
 | `reachable` | `false` when the bridge has lost the robot |
 | `battery` | Percent |
 | `routine` | Name of the routine that a start runs |
+| `progress` | Rough percentage of the whole run, for the progress bar |
 | `finish_at` | When the run should be done, in Unix milliseconds |
 | `problem` | What needs attention, e.g. "Dust bag full" |
 | `message` | Why the last request failed |
 
-There is no progress meter: robots report progress per pass, so a routine that vacuums and then mops would
-reach 100% twice. The bridge should base `finish_at` on whole earlier runs for the same reason.
+The bridge should base `progress` and `finish_at` on the time that whole earlier runs took. Robots report
+progress per pass, so a routine that vacuums and then mops would reach 100% twice.
 
 After a failed start the bridge must report `power: false` again; homectl skips commands that match the
 state it already knows.

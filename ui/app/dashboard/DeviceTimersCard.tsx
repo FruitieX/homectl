@@ -18,10 +18,11 @@ import { useDevicesState } from '@/hooks/websocket';
 import { cn } from '@/lib/cn';
 import { NO_DRAW_WATTS, noPowerDraw, rawNumber } from '@/lib/devicePower';
 import { createUuid } from '@/lib/uuid';
-import { warmAtMs } from '@/lib/warmupEstimate';
+import { timeProgress, warmAtMs } from '@/lib/warmupEstimate';
 import { Button } from '@/ui/primitives/button';
 import { Input } from '@/ui/primitives/input';
 import { ResponsiveOverlay } from '@/ui/primitives/responsive-overlay';
+import { ProgressBar } from '@/ui/ProgressBar';
 import { TimerIcon } from '@/ui/TimerIcon';
 import { Field } from '@/ui/timers/Field';
 import { readingValue } from '@/ui/timers/TemperatureFields';
@@ -82,7 +83,7 @@ function manualWarmUp({
   deviceKey: string;
   devices: ReturnType<typeof useDevicesState>;
   onSinceMs: number | undefined;
-}) {
+}): { text: string; progress?: number } | undefined {
   if (timers.some((t) => t.runtime.active)) return;
   let temperature: ReadyByTemperature | undefined;
   for (const t of timers) {
@@ -102,17 +103,34 @@ function manualWarmUp({
   );
   const current = readingValue(devices, temperature);
   if (!model || model.runs === 0 || current === undefined) return;
+  const nowMs = Date.now();
   const at = warmAtMs({
     current,
     target,
     rate: model.rate_per_minute,
     lag: model.lag_minutes,
     onSinceMs,
-    nowMs: Date.now(),
+    nowMs,
   });
   return at === null
-    ? `At the ${target} °C target`
-    : `${target} °C by about ${clock(at)}`;
+    ? { text: `At the ${target} °C target`, progress: 100 }
+    : {
+        text: `${target} °C by about ${clock(at)}`,
+        progress: timeProgress(onSinceMs, at, nowMs),
+      };
+}
+
+/** How far a running timer is, from its start action to its end. */
+function timerProgress(timers: UserTimerEntry[]) {
+  const running = timers.find((t) => t.runtime.active && t.runtime.finish_ms);
+  return (
+    running &&
+    timeProgress(
+      running.runtime.last_run_ms,
+      running.runtime.finish_ms!,
+      Date.now(),
+    )
+  );
 }
 
 /** The soonest thing the device's timers will do, in a few words. */
@@ -201,6 +219,8 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
         onSinceMs: controllable?.requested_at_ms ?? undefined,
       })
     : undefined;
+  const progress =
+    on && !unplugged ? (warmUp?.progress ?? timerProgress(timers)) : undefined;
   const icon = timers[0]?.definition.icon ?? 'plug';
   const title = widget.title || device?.name || 'Device';
 
@@ -233,7 +253,7 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
         disabled={!controllable}
         aria-label={`${title}: ${on ? 'on' : 'off'}${unplugged ? ', drawing no power' : ''}. Tap to turn ${on ? 'off' : 'on'}, hold for timers.`}
         className={cn(
-          'flex h-full min-h-0 w-full select-none items-center gap-3 p-4 text-left transition-colors',
+          'relative flex h-full min-h-0 w-full select-none items-center gap-3 p-4 text-left transition-colors',
           unplugged
             ? 'bg-warning/15'
             : on
@@ -275,10 +295,19 @@ export function DeviceTimersCard({ widget }: { widget: DashboardWidget }) {
             </span>
           ) : (
             <span className="block truncate text-xs text-muted-foreground">
-              {api.isPending ? 'Loading timers…' : (warmUp ?? nextUp(timers))}
+              {api.isPending
+                ? 'Loading timers…'
+                : (warmUp?.text ?? nextUp(timers))}
             </span>
           )}
         </span>
+        {progress !== undefined && (
+          <ProgressBar
+            label={title}
+            progress={progress}
+            className="absolute inset-x-0 bottom-0"
+          />
+        )}
       </button>
       {open && (
         <DeviceTimersDialog
