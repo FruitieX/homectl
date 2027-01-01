@@ -1546,6 +1546,57 @@ mod tests {
         );
     }
 
+    /// A robot vacuum ends its job by itself. homectl must take that as the new
+    /// state, never as drift to correct, or it would start the robot again.
+    #[tokio::test]
+    async fn an_unmanaged_device_that_turns_itself_off_stays_off() {
+        let (mut devices, mut rx) = test_devices();
+        let external_updates = |rx: &mut crate::types::event::RxEventChannel| {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .filter(|event| matches!(event, crate::types::event::Event::SetExternalState { .. }))
+                .count()
+        };
+        let robot = |power: bool, status: &str| {
+            let mut device = managed_controllable_device("robot", "Robot");
+            device.raw = Some(serde_json::json!({ "power": power, "status": status }));
+            if let DeviceData::Controllable(data) = &mut device.data {
+                data.managed = ManageKind::Unmanaged;
+                data.state.power = power;
+            }
+            device
+        };
+        devices.set_state(&robot(false, "Docked"), true, true);
+        while rx.try_recv().is_ok() {}
+
+        // Someone presses start: exactly one command.
+        devices.set_state(&robot(true, "Docked"), false, true);
+        assert_eq!(external_updates(&mut rx), 1);
+
+        // The robot works, finishes and drives home; each report repeats.
+        for (power, status) in [
+            (true, "Vacuuming"),
+            (true, "Mopping"),
+            (false, "Returning to the dock"),
+            (false, "Docked"),
+            (false, "Docked"),
+        ] {
+            devices
+                .handle_external_state_update(&robot(power, status), &Scenes::default())
+                .await
+                .unwrap();
+            let stored = devices
+                .get_device(&robot(power, status).get_device_key())
+                .unwrap();
+            assert_eq!(stored.get_controllable_state().unwrap().power, power);
+            assert_eq!(stored.raw, robot(power, status).raw);
+            assert_eq!(external_updates(&mut rx), 0, "sent a command at {status}");
+        }
+
+        // It can be started again afterwards.
+        devices.set_state(&robot(true, "Docked"), false, true);
+        assert_eq!(external_updates(&mut rx), 1);
+    }
+
     #[tokio::test]
     async fn in_flight_transition_defers_drift_correction() {
         let (mut devices, mut rx) = test_devices();

@@ -8,6 +8,7 @@ export type WidgetType =
   | 'home_overview'
   | 'timers'
   | 'device_timers'
+  | 'vacuums'
   | 'rooms'
   | 'scenes'
   | 'indoor_climate'
@@ -165,6 +166,11 @@ export const widgetRegistry: Record<
     description:
       'Tap to switch one device, hold for its ready-by times (e.g. a car heater)',
     defaultOptions: { deviceKey: '', sensorKey: '', sensorReading: '' },
+  },
+  vacuums: {
+    name: 'Robot vacuums',
+    description: 'Shows what the robots are doing; tap to start or stop each',
+    defaultOptions: { deviceKeys: [] },
   },
   rooms: {
     name: 'Rooms',

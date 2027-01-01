@@ -56,6 +56,7 @@ export function getDashboardWidgetMinimumWidth(widgetType: string) {
     case 'timers':
       return 3;
     case 'device_timers':
+    case 'vacuums':
     case 'clock':
     case 'weather':
     case 'controls':

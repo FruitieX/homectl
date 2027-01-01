@@ -5,6 +5,7 @@ import {
 } from '../app/dashboard/WidgetRecovery';
 import { TimersCard } from '../app/dashboard/TimersCard';
 import { DeviceTimersCard } from '../app/dashboard/DeviceTimersCard';
+import { VacuumsCard } from '../app/dashboard/VacuumsCard';
 import type { DashboardWidget } from '@/hooks/useDashboard';
 import { Link } from 'react-router-dom';
 import { getDashboardWidgetOptionString } from '@/hooks/useDashboard';
@@ -62,6 +63,8 @@ export function DashboardWidgetCard({
       return <TimersCard widget={widget} />;
     case 'device_timers':
       return <DeviceTimersCard widget={widget} />;
+    case 'vacuums':
+      return <VacuumsCard widget={widget} />;
     case 'rooms':
       return <RoomsCard widget={widget} />;
     case 'scenes':

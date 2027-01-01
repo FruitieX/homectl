@@ -10,6 +10,7 @@ import {
   Link2,
   Monitor,
   Palette,
+  RobotVacuum,
   SlidersHorizontal,
   StickyNote,
   Thermometer,
@@ -38,6 +39,7 @@ import {
 const icons = {
   timers: Timer,
   device_timers: Car,
+  vacuums: RobotVacuum,
   rooms: Home,
   scenes: Palette,
   indoor_climate: Thermometer,
@@ -63,6 +65,7 @@ const categories: Record<string, WidgetType[]> = {
     'controls',
     'timers',
     'device_timers',
+    'vacuums',
     'helper_mode',
     'home_overview',
   ],

@@ -116,6 +116,11 @@ and opens that device's timers on long press; while the device is on without
 an active timer, it estimates when the ready-by timer's target temperature is
 reached from the learned model (`ui/lib/warmupEstimate.ts`).
 
+### Robot vacuums
+On/off MQTT devices that end their job by themselves, so they must be
+`Unmanaged` and commands not retained. Setup, message fields and the
+`vacuums` dashboard widget: `docs/robot-vacuums.md`.
+
 ### State actor & runtime snapshot
 The server uses an actor-model architecture for `AppState`:
 

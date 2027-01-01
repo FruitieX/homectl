@@ -554,6 +554,20 @@ export function WidgetOptionFields({
     return <TimerWidgetOptions options={options} onChange={onChange} />;
   if (widgetType === 'device_timers')
     return <DeviceTimersOptions options={options} onChange={onChange} />;
+  if (widgetType === 'vacuums')
+    return (
+      <div className="grid gap-4 md:grid-cols-2">
+        <DeviceSelectionField
+          value={options.deviceKeys}
+          onChange={(value) => onChange('deviceKeys', value)}
+        />
+        <ConfigHelpPanel>
+          Choose devices that switch on while a robot works, such as those of a
+          vacuum bridge over MQTT. Starting runs the routine set up for the
+          robot.
+        </ConfigHelpPanel>
+      </div>
+    );
   if (widgetType === 'indoor_climate')
     return <IndoorClimateOptions options={options} onChange={onChange} />;
   if (widgetType === 'rooms' || widgetType === 'scenes') {
