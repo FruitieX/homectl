@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTimeout } from 'usehooks-ts';
 import {
   LoaderCircle,
   Play,
@@ -10,6 +11,7 @@ import {
   type DashboardWidget,
   getDashboardWidgetOptionStringArray,
 } from '@/hooks/useDashboard';
+import useIdle from '@/hooks/useIdle';
 import { useLiveDeviceControls } from '@/hooks/useLiveDeviceControls';
 import { useDevicesState } from '@/hooks/websocket';
 import { cn } from '@/lib/cn';
@@ -30,6 +32,8 @@ export function VacuumsCard({ widget }: { widget: DashboardWidget }) {
   const devices = useDevicesState();
   const control = useLiveDeviceControls();
   const [open, setOpen] = useState(false);
+  const isIdle = useIdle();
+  useTimeout(() => setOpen(false), open && isIdle ? 10 * 1000 : null);
   const vacuums = keys.map((key) => readVacuum(key, devices?.[key]));
   const title = widget.title || 'Robot vacuums';
 
