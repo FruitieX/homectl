@@ -242,6 +242,8 @@ export function ResponsiveOverlay({
           isFullscreen &&
             'h-[calc(var(--app-visual-viewport-height,100dvh)-1rem)]',
           className,
+          // Callers size the desktop dialog; a bottom sheet spans the screen.
+          'max-w-none',
         )}
       >
         <DrawerHeader className="shrink-0">
